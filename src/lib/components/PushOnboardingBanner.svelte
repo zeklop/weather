@@ -3,7 +3,7 @@
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { getLocationStore } from '$lib/stores/location.svelte';
 	import { t } from '$lib/i18n';
-	import { isStandalone, isPushSupported, pushClient } from '$lib/pwa/pushManager';
+	import { alertPreferences, isStandalone, isPushSupported, pushClient } from '$lib/pwa/pushManager';
 
 	const settings = getSettingsStore();
 	const locationStore = getLocationStore();
@@ -19,7 +19,9 @@
 
 	function isDismissed(): boolean {
 		if (typeof window === 'undefined') return false;
-		const dismissedUntil = localStorage.getItem(STORAGE_DISMISSED_KEY);
+		let dismissedUntil;
+		try { dismissedUntil = localStorage.getItem(STORAGE_DISMISSED_KEY); }
+		catch { return false; }
 		if (!dismissedUntil) return false;
 		const untilTime = parseInt(dismissedUntil, 10);
 		return Number.isFinite(untilTime) && untilTime > Date.now();
@@ -51,14 +53,14 @@
 		errorMessage = null;
 
 		try {
-			const res = await pushClient.subscribe(currentLocation, lang, undefined, settings.windUnit);
+			const res = await pushClient.subscribe(currentLocation, lang, alertPreferences(settings), settings.windUnit);
 			if (res.success) {
 				visible = false;
 			} else {
-				errorMessage = res.error || 'Permission not granted';
+				errorMessage = t('push.errorPrefix', lang);
 			}
 		} catch (e: unknown) {
-			errorMessage = e instanceof Error ? e.message : String(e);
+			errorMessage = t('push.errorPrefix', lang);
 		} finally {
 			loading = false;
 		}
@@ -68,7 +70,8 @@
 		visible = false;
 		// Dismiss for 14 days
 		const fourteenDaysMs = 14 * 24 * 3600 * 1000;
-		localStorage.setItem(STORAGE_DISMISSED_KEY, String(Date.now() + fourteenDaysMs));
+		try { localStorage.setItem(STORAGE_DISMISSED_KEY, String(Date.now() + fourteenDaysMs)); }
+		catch { /* dismissed for this session */ }
 	}
 </script>
 
@@ -94,7 +97,7 @@
 				<div class="push-title">{t('push.onboardingTitle', lang)}</div>
 				<div class="push-desc">{t('push.onboardingText', lang)}</div>
 				{#if errorMessage}
-					<div class="push-error">{t('push.errorPrefix', lang)}: {errorMessage}</div>
+					<div class="push-error">{errorMessage}</div>
 				{/if}
 			</div>
 

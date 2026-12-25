@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	formatPrecipitationPhrase,
+	precipitationWindow,
 	getHourStartIdx,
 	getWallNow,
 	spanWord,
@@ -164,4 +165,11 @@ describe('formatPrecipitationPhrase', () => {
 		expect(formatPrecipitationPhrase('Дождь', null, false, 'ru')).toBe('Без осадков');
 		expect(formatPrecipitationPhrase('Ясно', null, false, 'ru')).toBe('Без осадков');
 	});
+});
+
+it('describes the end of the accumulation window, including midnight and unknown type', () => {
+	const hour = { time: '2026-12-27T00:00', weatherCode: 71, precipitationProbability: 75 };
+	expect(precipitationWindow(hour, 'ru')).toBe('До 00:00 возможен снег · 75%');
+	expect(precipitationWindow({ ...hour, weatherCode: 3, precipitationProbability: null }, 'en'))
+		.toBe('Precipitation possible by 00:00');
 });

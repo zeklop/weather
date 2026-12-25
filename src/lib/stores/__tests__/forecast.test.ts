@@ -627,3 +627,20 @@ describe('context — setForecastStore and getForecastStore', () => {
 		expect(() => getForecastStore()).toThrow();
 	});
 });
+
+it.each([true, false])('discards late results after a cached switch (online=%s)', async (online) => {
+	const storage = makeMemoryStorage();
+	const locationStore = makeLocationStore();
+	seedCache(storage, SPB, makePayload(22), Date.now());
+	const fetcher = vi.fn(async (city: Location) => makePayload(city.id === SPB.id ? 23 : 11));
+	const store = createForecastStore({ storage, locationStore, fetcher, onLine: () => online });
+	const pending = store.refresh();
+	locationStore.setLocation(SPB);
+	store.load();
+	await pending;
+	expect(store.payload?.current.temperature).toBe(22);
+	expect(store.refreshing).toBe(false);
+	await store.refresh();
+	expect(store.payload?.current.temperature).toBe(23);
+	store.destroy();
+});

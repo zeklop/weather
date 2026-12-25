@@ -2,20 +2,21 @@ import { getForecast } from '../api/openMeteo';
 import { cacheKey, createForecastCache, statusOf } from '../cache/forecastCache';
 import type { ForecastPayload, ForecastStatus, Location } from '../types';
 import { getLocationStore, type LocationStore } from './location.svelte';
-import { memoryStorage } from './memoryStorage';
+import { browserStorage, memoryStorage } from './memoryStorage';
 import { getSettingsStore, type SettingsStore } from './settings.svelte';
 
 // Internal diagnostic flag — never rendered to the user (UI shows localized t() strings).
 export const REFRESH_ERROR_MESSAGE = 'Failed to refresh forecast';
 
 export type ForecastStore = {
+	readonly cache: ReturnType<typeof createForecastCache>;
 	readonly payload: ForecastPayload | null;
 	readonly status: ForecastStatus;
 	readonly fetchedAt: number | null;
 	readonly refreshing: boolean;
 	readonly error: string | null;
 	load(location?: Location, force?: boolean): void;
-	refresh(): Promise<void>;
+	refresh(): Promise<boolean>;
 	destroy(): void;
 };
 
@@ -31,7 +32,7 @@ export type ForecastStoreOptions = {
 };
 
 function defaultStorage(): Storage {
-	return typeof localStorage !== 'undefined' ? localStorage : memoryStorage();
+	return browserStorage() ?? memoryStorage();
 }
 
 function defaultOnLine(): boolean {
@@ -48,7 +49,7 @@ export function createForecastStore(options: ForecastStoreOptions = {}): Forecas
 	const minSpinMs = options.minSpinMs ?? 0;
 
 	let payload = $state<ForecastPayload | null>(null);
-	let payloadLocation: Location | null = null;
+	let activeKey: string | null = null;
 	let status = $state<ForecastStatus>('idle');
 	let fetchedAt = $state<number | null>(null);
 	let refreshing = $state(false);
@@ -60,11 +61,10 @@ export function createForecastStore(options: ForecastStoreOptions = {}): Forecas
 	let epoch = 0;
 	// Completion promise of the current fetch — lets callers (pull-to-refresh)
 	// await real network completion instead of guessing with timeouts.
-	let inflight: Promise<void> | null = null;
+	let inflight: Promise<boolean> | null = null;
 
 	function applyEntry(entry: NonNullable<ReturnType<typeof cache.get>>): void {
 		payload = entry.payload;
-		payloadLocation = entry.location;
 		fetchedAt = entry.fetchedAt;
 	}
 
@@ -81,19 +81,19 @@ export function createForecastStore(options: ForecastStoreOptions = {}): Forecas
 
 		inflight = fetcher(location).then(
 			(result) => {
-				if (id !== epoch) return;
+				if (id !== epoch) return false;
 				const now = Date.now();
 				const stamped = { ...result, fetchedAt: now };
 				cache.set(key, { fetchedAt: now, location, payload: stamped });
 				payload = stamped;
-				payloadLocation = location;
 				fetchedAt = now;
 				error = null;
 				status = 'fresh';
 				settingsStore.touchLastUpdated(now);
+				return true;
 			},
 			(err: unknown) => {
-				if (id !== epoch) return;
+				if (id !== epoch) return false;
 				// navigator.onLine lies for dead VPN / wifi-without-internet:
 				// a network-kind failure means offline too (plan §offline).
 				if (isNetworkFailure(err) || !onLine()) {
@@ -101,10 +101,11 @@ export function createForecastStore(options: ForecastStoreOptions = {}): Forecas
 					if (entry !== null) applyEntry(entry);
 					status = 'offline';
 					error = null;
-					return;
+					return false;
 				}
 				error = REFRESH_ERROR_MESSAGE;
 				status = 'error';
+				return false;
 			}
 		).finally(() => {
 			if (id !== epoch) return;
@@ -125,11 +126,15 @@ export function createForecastStore(options: ForecastStoreOptions = {}): Forecas
 		const entry = cache.get(key);
 		const cachedStatus = entry === null ? 'miss' : statusOf(entry, Date.now());
 
-		// City switch: drop the other city's data — a skeleton is honest,
-		// showing the wrong city's weather is not.
-		if (payloadLocation !== null && payloadLocation.id !== location.id) {
+		// Invalidate even when the new city needs no network request.
+		if (activeKey !== key) {
+			activeKey = key;
+			epoch++;
+			fetchingKey = null;
+			inflight = null;
+			refreshing = false;
+			error = null;
 			payload = null;
-			payloadLocation = null;
 			fetchedAt = null;
 		}
 
@@ -161,13 +166,13 @@ export function createForecastStore(options: ForecastStoreOptions = {}): Forecas
 		startFetch(location, key);
 	}
 
-	function refresh(): Promise<void> {
-		load(payloadLocation ?? locationStore.current, true);
-		return inflight ?? Promise.resolve();
+	function refresh(): Promise<boolean> {
+		load(locationStore.current, true);
+		return inflight ?? Promise.resolve(false);
 	}
 
 	function onOnline(): void {
-		load(payloadLocation ?? locationStore.current);
+		load(locationStore.current);
 	}
 
 	if (typeof window !== 'undefined') {
@@ -175,12 +180,14 @@ export function createForecastStore(options: ForecastStoreOptions = {}): Forecas
 	}
 
 	function destroy(): void {
+		epoch++;
 		if (typeof window !== 'undefined') {
 			window.removeEventListener('online', onOnline);
 		}
 	}
 
 	return {
+		cache,
 		get payload() {
 			return payload;
 		},

@@ -75,7 +75,11 @@ export default defineConfig(({ mode }) => {
 					]
 				},
 
+				// The lazy map renderer is cached on first use, outside the app shell.
+				showMaximumFileSizeToCacheInBytesWarning: true,
 				workbox: {
+					maximumFileSizeToCacheInBytes: 700 * 1024,
+					globIgnores: ['**/icons-comparison.*'],
 					cleanupOutdatedCaches: true,
 					importScripts: [`${urlBase}sw-push.js`],
 					// Exact precached home URL (vite.base is normalized to end with '/', matching the

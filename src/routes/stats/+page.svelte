@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { browserStorage } from '$lib/stores/memoryStorage';
 	import { onMount } from 'svelte';
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { t } from '$lib/i18n';
@@ -33,7 +34,11 @@
 	let bcBody = $state('');
 	let bcLanguage = $state<'all' | 'ru' | 'en'>('all');
 	let bcCity = $state('');
-	let bcDryRun = $state(false);
+	const draft = $derived(JSON.stringify([bcTitle, bcBody, bcLanguage, bcCity]));
+	let preview = $state('');
+	const bcDryRun = $derived(preview !== draft);
+	let session = new AbortController();
+	let remember = $state(false);
 	let sending = $state(false);
 	let broadcastResult = $state<{ targeted: number; sent: number; failed: number; removed: number; dryRun?: boolean } | null>(null);
 	let broadcastError = $state<string | null>(null);
@@ -42,44 +47,53 @@
 
 	onMount(() => {
 		if (typeof window === 'undefined') return;
-		const saved = localStorage.getItem(STORAGE_TOKEN_KEY);
+		let saved: string | null = null;
+		try { saved = browserStorage()?.getItem(STORAGE_TOKEN_KEY) ?? null; }
+		catch { /* session only */ }
 		if (saved) {
+			remember = true;
 			adminToken = saved;
 			loadStats(saved);
 		}
+		return () => session.abort();
 	});
 
 	async function loadStats(token: string): Promise<void> {
-		if (!pushClient.isConfigured) {
-			errorMessage = 'PUBLIC_PUSH_WORKER_URL is not configured.';
-			return;
-		}
-
+		if (loading || !pushClient.isConfigured) return;
+		const { signal } = session;
 		loading = true;
 		errorMessage = null;
 
 		try {
 			const res = await fetch(`${pushClient.baseUrl}/api/stats/summary`, {
+				signal,
 				headers: {
 					Authorization: `Bearer ${token}`
 				}
 			});
 
+			if (signal.aborted) return;
 			if (res.status === 401) {
+				handleLock();
 				errorMessage = t('stats.unauthorized', lang);
-				isUnlocked = false;
-				localStorage.removeItem(STORAGE_TOKEN_KEY);
 			} else if (!res.ok) {
-				errorMessage = `Server error (${res.status})`;
+				errorMessage = t('stats.loadError', lang) + ' (' + res.status + ')';
 			} else {
-				statsData = await res.json();
+				const data = await res.json();
+				if (signal.aborted) return;
+				statsData = data;
+				adminToken = token;
 				isUnlocked = true;
-				localStorage.setItem(STORAGE_TOKEN_KEY, token);
+				if (remember) {
+					try { browserStorage()?.setItem(STORAGE_TOKEN_KEY, token); }
+					catch { remember = false; }
+				}
 			}
-		} catch (err: unknown) {
-			errorMessage = err instanceof Error ? err.message : String(err);
+		} catch {
+			if (signal.aborted) return;
+			errorMessage = t('stats.loadError', lang);
 		} finally {
-			loading = false;
+			if (!signal.aborted) loading = false;
 		}
 	}
 
@@ -89,28 +103,38 @@
 	}
 
 	function handleLock(): void {
+		session.abort();
+		session = new AbortController();
+		loading = sending = remember = false;
+		errorMessage = null;
 		adminToken = '';
 		isUnlocked = false;
 		statsData = null;
-		localStorage.removeItem(STORAGE_TOKEN_KEY);
+		try { browserStorage()?.removeItem(STORAGE_TOKEN_KEY); }
+		catch { errorMessage = t('settings.saveError', lang); }
 		bcTitle = '';
 		bcBody = '';
 		bcLanguage = 'all';
 		bcCity = '';
-		bcDryRun = false;
+		preview = '';
 		broadcastResult = null;
 		broadcastError = null;
 	}
 
 	async function handleBroadcast(): Promise<void> {
-		if (!bcBody.trim() || sending || !pushClient.isConfigured) return;
+		if (!isUnlocked || !bcBody.trim() || sending || !pushClient.isConfigured) return;
 
 		const city = statsData?.topCities.find((c) => `${c.latitude},${c.longitude}` === bcCity);
-		if (!bcDryRun) {
+		if (bcCity && !city) return;
+		const { signal } = session;
+		const snapshot = draft;
+		const dryRun = bcDryRun;
+		if (!dryRun) {
+			const language = t('stats.broadcast.' + ({ all: 'langAll', en: 'langEn', ru: 'langRu' })[bcLanguage], lang);
 			const target = city ? cityDisplayName(city) : t('stats.broadcast.cityAll', lang);
 			if (
 				!confirm(
-					t('stats.broadcast.confirmText', lang, { target, length: bcBody.length })
+					t('stats.broadcast.confirmText', lang, { target, language, count: broadcastResult?.targeted ?? 0 })
 				)
 			) {
 				return;
@@ -118,6 +142,7 @@
 		}
 
 		sending = true;
+		preview = '';
 		broadcastError = null;
 		broadcastResult = null;
 
@@ -129,10 +154,11 @@
 				payload.latitude = city.latitude;
 				payload.longitude = city.longitude;
 			}
-			if (bcDryRun) payload.dryRun = true;
+			if (dryRun) payload.dryRun = true;
 
 			const res = await fetch(`${pushClient.baseUrl}/api/push/broadcast`, {
 				method: 'POST',
+				signal,
 				headers: {
 					Authorization: `Bearer ${adminToken}`,
 					'Content-Type': 'application/json'
@@ -140,20 +166,30 @@
 				body: JSON.stringify(payload)
 			});
 
+			if (signal.aborted) return;
+			if (res.status === 401) {
+				handleLock();
+				errorMessage = t('stats.unauthorized', lang);
+				return;
+			}
 			if (!res.ok) {
 				broadcastError = `${t('stats.broadcast.sendError', lang)} (${res.status})`;
 				return;
 			}
-			broadcastResult = await res.json();
-			if (!bcDryRun) {
+			const result = await res.json();
+			if (signal.aborted || draft !== snapshot) return;
+			broadcastResult = result;
+			preview = dryRun && result.dryRun && result.targeted > 0 ? snapshot : '';
+			if (!dryRun) {
 				bcTitle = '';
 				bcBody = '';
 				await loadStats(adminToken);
 			}
-		} catch (err: unknown) {
-			broadcastError = err instanceof Error ? err.message : String(err);
+		} catch {
+			if (signal.aborted) return;
+			broadcastError = t('stats.broadcast.sendError', lang);
 		} finally {
-			sending = false;
+			if (!signal.aborted) sending = false;
 		}
 	}
 
@@ -194,17 +230,11 @@
 		};
 	});
 
-	const maxOpens = $derived(Math.max(1, ...(statsData?.dailyActivity ?? []).map((d) => d.opens)));
-	const maxAlerts = $derived(Math.max(1, ...(statsData?.dailyActivity ?? []).map((d) => d.alerts)));
-	const optInPercent = $derived(
-		statsData && statsData.funnel.totalInstalls > 0
-			? Math.round((statsData.funnel.pushOptIns / statsData.funnel.totalInstalls) * 100)
-			: 0
-	);
+	const peak = $derived(Math.max(1, ...(statsData?.dailyActivity ?? []).map(d => Math.max(d.opens, d.alerts))));
 
 	function barHeight(value: number, max: number): number {
 		if (value <= 0) return 0;
-		return Math.max(10, Math.round((value / max) * 100));
+		return (value / max) * 100;
 	}
 
 	function formatDay(day: string, locale: string): string {
@@ -221,10 +251,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('stats.title', lang)} — {t('app.title', lang)}</title>
-</svelte:head>
-
 <section class="stats-page">
 	<div class="stats-top">
 		<div class="stats-header">
@@ -233,7 +259,7 @@
 		</div>
 		{#if isUnlocked}
 			<div class="stats-toolbar">
-				<button class="tool-btn" type="button" onclick={() => loadStats(adminToken)} disabled={loading} aria-label={t('header.refresh', lang)}>
+				<button class="tool-btn" type="button" onclick={() => loadStats(adminToken)} disabled={loading} aria-label={t('stats.refresh', lang)}>
 					<svg class="tool-icon" class:spinning={loading} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 						<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
 						<path d="M3 3v5h5" />
@@ -251,7 +277,9 @@
 		{/if}
 	</div>
 
-	{#if !isUnlocked}
+	{#if !pushClient.isConfigured}
+		<p class="auth-card card">{t('stats.unavailable', lang)}</p>
+	{:else if !isUnlocked}
 		<div class="auth-card card">
 			<div class="auth-icon-wrap" aria-hidden="true">
 				<svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -263,6 +291,8 @@
 				<input
 					type="password"
 					class="token-input"
+					disabled={loading}
+					aria-label={t('stats.tokenPlaceholder', lang)}
 					placeholder={t('stats.tokenPlaceholder', lang)}
 					bind:value={adminToken}
 					onkeydown={(e) => e.key === 'Enter' && handleUnlock()}
@@ -271,11 +301,13 @@
 					{loading ? t('stats.loading', lang) : t('stats.unlockBtn', lang)}
 				</button>
 			</div>
+			<label class="remember"><input type="checkbox" disabled={loading} bind:checked={remember} /> {t('stats.remember', lang)}</label>
 			{#if errorMessage}
 				<div class="error-banner">{errorMessage}</div>
 			{/if}
 		</div>
 	{:else}
+		{#if errorMessage}<div class="error-banner" role="alert">{errorMessage}</div>{/if}
 		{#if statsData}
 			<!-- Metric cards -->
 			<div class="metrics-grid">
@@ -361,8 +393,8 @@
 							title="{formatDay(d.day, lang === 'ru' ? 'ru-RU' : 'en-US')}: {d.opens} {t('stats.legendOpens', lang).toLowerCase()}, {d.alerts} {t('stats.legendAlerts', lang).toLowerCase()}"
 						>
 							<div class="chart-bars">
-								<div class="chart-bar bar-opens" style="height: {barHeight(d.opens, maxOpens)}%"></div>
-								<div class="chart-bar bar-alerts" style="height: {barHeight(d.alerts, maxAlerts)}%"></div>
+								<div class="chart-bar bar-opens" style="height: {barHeight(d.opens, peak)}%"></div>
+								<div class="chart-bar bar-alerts" style="height: {barHeight(d.alerts, peak)}%"></div>
 							</div>
 						</div>
 					{/each}
@@ -372,9 +404,20 @@
 					<span>{t('stats.days', lang)}</span>
 					<span>{formatDay(statsData.dailyActivity[statsData.dailyActivity.length - 1]?.day ?? '', lang === 'ru' ? 'ru-RU' : 'en-US')}</span>
 				</div>
+				<details>
+					<summary>{t('stats.activityTitle', lang)} (UTC)</summary>
+					<table>
+						<thead><tr><th>UTC</th><th>{t('stats.legendOpens', lang)}</th><th>{t('stats.legendAlerts', lang)}</th></tr></thead>
+						<tbody>
+							{#each statsData.dailyActivity as d (d.day)}
+								<tr><th scope="row">{d.day}</th><td>{d.opens}</td><td>{d.alerts}</td></tr>
+							{/each}
+						</tbody>
+					</table>
+				</details>
 			</div>
 
-			<!-- Push funnel -->
+			<!-- Independent metrics, not a conversion funnel. -->
 			<div class="section-card card">
 				<h2 class="section-title">{t('stats.funnelTitle', lang)}</h2>
 				<div class="funnel-row">
@@ -382,13 +425,13 @@
 						<div class="metric-label">{t('stats.funnelInstalls', lang)}</div>
 						<div class="funnel-value">{statsData.funnel.totalInstalls.toLocaleString()}</div>
 					</div>
-					<svg class="funnel-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+
 					<div class="funnel-step">
 						<div class="metric-label">{t('stats.funnelOptIns', lang)}</div>
 						<div class="funnel-value">{statsData.funnel.pushOptIns.toLocaleString()}</div>
-						<div class="funnel-pct">{optInPercent}%</div>
+
 					</div>
-					<svg class="funnel-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+
 					<div class="funnel-step">
 						<div class="metric-label">{t('stats.totalSubscribers', lang)}</div>
 						<div class="funnel-value">{statsData.totalSubscribers.toLocaleString()}</div>
@@ -505,14 +548,10 @@
 							</select>
 						</label>
 					</div>
-				<label class="broadcast-dryrun">
-					<input type="checkbox" bind:checked={bcDryRun} />
-					<span>{t('stats.broadcast.dryRunLabel', lang)}</span>
-				</label>
 				<button class="unlock-btn broadcast-send" type="button" disabled={sending || !bcBody.trim()} onclick={handleBroadcast}>
 					{bcDryRun ? t('stats.broadcast.countBtn', lang) : t('stats.broadcast.sendBtn', lang)}
 				</button>
-				{#if broadcastResult}
+				{#if broadcastResult && (!broadcastResult.dryRun || preview === draft || !broadcastResult.targeted)}
 					<div class="broadcast-result">
 						{broadcastResult.dryRun
 							? t('stats.broadcast.dryRunResult', lang, { targeted: broadcastResult.targeted })
@@ -591,6 +630,11 @@
 		height: 24px;
 	}
 
+	details { font-size: 13px; margin-top: var(--space-3); }
+	summary { cursor: pointer; color: var(--accent-strong); }
+	table { width: 100%; text-align: right; font-size: 12px; }
+	th:first-child { text-align: left; }
+
 	.auth-form {
 		display: flex;
 		gap: var(--space-2);
@@ -598,7 +642,13 @@
 		max-width: 420px;
 	}
 
+	@media (max-width: 460px) {
+		.auth-form { flex-direction: column; }
+	}
+
 	.token-input {
+		min-width: 0;
+		min-height: 44px;
 		flex: 1;
 		height: 40px;
 		padding: 0 var(--space-3);
@@ -613,7 +663,7 @@
 		height: 40px;
 		padding: 0 var(--space-4);
 		border-radius: var(--radius-control);
-		background: var(--accent-strong);
+		background: #2563eb;
 		color: #ffffff;
 		border: none;
 		font-weight: 600;
@@ -644,7 +694,9 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		height: 34px;
+		height: 44px;
+		min-width: 44px;
+		justify-content: center;
 		padding: 0 var(--space-3);
 		border-radius: 8px;
 		background: var(--bg-card);
@@ -656,7 +708,7 @@
 	}
 
 	.tool-btn.icon-only {
-		width: 34px;
+		width: 44px;
 		padding: 0;
 		justify-content: center;
 	}
@@ -797,18 +849,7 @@
 		letter-spacing: -0.02em;
 	}
 
-	.funnel-pct {
-		font-size: 11px;
-		font-weight: 600;
-		color: var(--accent-strong);
-	}
 
-	.funnel-arrow {
-		width: 16px;
-		height: 16px;
-		color: var(--text-secondary);
-		flex-shrink: 0;
-	}
 
 	.health-row {
 		display: flex;
@@ -1030,7 +1071,7 @@
 		align-self: flex-start;
 	}
 
-	.broadcast-dryrun {
+	.remember {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);

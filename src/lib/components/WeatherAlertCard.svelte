@@ -183,8 +183,8 @@
 	}
 
 	.dismiss-btn {
-		width: 36px;
-		height: 36px;
+		width: 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;

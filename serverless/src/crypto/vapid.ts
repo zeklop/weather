@@ -140,7 +140,7 @@ export async function importVapidPrivateKey(privateKey: string): Promise<CryptoK
 	}
 
 	// PKCS#8 DER
-	const der = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+	const der = new Uint8Array(raw);
 	return crypto.subtle.importKey('pkcs8', der, algorithm, false, ['sign']);
 }
 

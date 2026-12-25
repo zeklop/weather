@@ -23,6 +23,7 @@ const CITY_BATCH_SIZE = 30;
  */
 export function currentHourIndex(hourlyTime: string[], timezone: string, now: number): number {
 	try {
+		if (!timezone) return -1;
 		const parts = new Intl.DateTimeFormat('en-US', {
 			timeZone: timezone,
 			year: 'numeric',
@@ -34,9 +35,9 @@ export function currentHourIndex(hourlyTime: string[], timezone: string, now: nu
 		const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
 		const key = `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:00`;
 		const index = hourlyTime.findIndex((t) => t.startsWith(key));
-		return index >= 0 ? index : 0;
+		return index;
 	} catch {
-		return 0;
+		return -1;
 	}
 }
 
@@ -62,7 +63,7 @@ export function alertForSubscriber(
 ): WeatherAlertMessage {
 	if (alert.gustMs === undefined || windUnit !== 'mph') return alert;
 	const mph = Math.round(alert.gustMs * 2.2369);
-	const at = alert.hourLabel ? ` ${lang === 'ru' ? 'около' : 'around'} ${alert.hourLabel}` : '';
+	const at = alert.hourLabel ? ` ${lang === 'ru' ? 'до' : 'by'} ${alert.hourLabel}` : '';
 	return {
 		...alert,
 		message: (lang === 'ru' ? `Порывы ветра до ${mph} миль/ч` : `Wind gusts up to ${mph} mph`) + at
@@ -75,6 +76,20 @@ export function alertForSubscriber(
 export async function handleScheduled(env: Env): Promise<{ citiesEvaluated: number; pushesSent: number }> {
 	const now = Date.now();
 	let pushesSent = 0;
+	let forecastsLoaded = 0;
+	let failedPushes = 0;
+	let skipped = 0;
+
+	// Retention cleanup: prune analytics older than 90 days and alert
+	// history older than 30 days (alert_history is scanned by /api/stats/summary).
+	const ninetyDaysAgo = now - 90 * 24 * 3600 * 1000;
+	const thirtyDaysAgo = now - 30 * 24 * 3600 * 1000;
+	try {
+		await env.DB.prepare('DELETE FROM analytics_events WHERE timestamp < ?').bind(ninetyDaysAgo).run();
+		await env.DB.prepare('DELETE FROM alert_history WHERE timestamp < ?').bind(thirtyDaysAgo).run();
+	} catch {
+		console.error('Retention cleanup failed');
+	}
 
 	// Prepare VAPID keys if configured. A configured-but-invalid private key
 	// throws so the cron run fails visibly instead of silently disabling push.
@@ -95,30 +110,33 @@ export async function handleScheduled(env: Env): Promise<{ citiesEvaluated: numb
 	}
 
 	const rotation = Math.floor(now / (30 * 60 * 1000));
-	const offset = (rotation * CITY_BATCH_SIZE) % totalCities;
-	const citiesResult = await env.DB.prepare(`
+	const limit = Math.min(totalCities, CITY_BATCH_SIZE);
+	const offset = totalCities <= CITY_BATCH_SIZE ? 0 : (rotation * CITY_BATCH_SIZE) % totalCities;
+	const page = (size: number, start: number) => env.DB.prepare(`
 		SELECT latitude, longitude, MIN(city_name) as city_name
 		FROM subscriptions
 		GROUP BY latitude, longitude
 		ORDER BY latitude, longitude
 		LIMIT ? OFFSET ?
-	`).bind(CITY_BATCH_SIZE, offset).all<CityCoord>();
+	`).bind(size, start).all<CityCoord>();
 
-	const cities = citiesResult.results || [];
-	if (cities.length === 0) {
-		return { citiesEvaluated: 0, pushesSent: 0 };
+	const cities = (await page(limit, offset)).results ?? [];
+	if (cities.length < limit && offset > 0) {
+		cities.push(...((await page(limit - cities.length, 0)).results ?? []));
 	}
 
 	for (const city of cities) {
 		try {
 			// 2. Fetch Open-Meteo for this city (1 request per unique city)
-			const res = await fetch(buildForecastUrl(city), { headers: { 'User-Agent': 'WeatherPWA-CloudflareWorker/1.0' } });
+			const res = await fetch(buildForecastUrl(city), { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'WeatherPWA-CloudflareWorker/1.0' } });
 			if (!res.ok) continue;
 
 			const forecast = (await res.json()) as OpenMeteoForecastResponse;
 
 			// 3. Evaluate alerts for the current local hour, not midnight
 			const nowIndex = currentHourIndex(forecast.hourly?.time || [], forecast.timezone, now);
+			if (nowIndex < 0) continue;
+			forecastsLoaded++;
 			const enAlerts = evaluateWeatherConditions(forecast, 'en', nowIndex);
 			const ruAlerts = evaluateWeatherConditions(forecast, 'ru', nowIndex);
 
@@ -133,15 +151,16 @@ export async function handleScheduled(env: Env): Promise<{ citiesEvaluated: numb
 			`).bind(city.latitude, city.longitude).all<SubscriptionRecord>();
 
 			const subscribers = subsResult.results || [];
-			let cityAlertsSent = 0;
+			const delivered = new Map<string, number>();
 
 			for (const sub of subscribers) {
 				const alertList = sub.language === 'ru' ? ruAlerts : enAlerts;
-				if (alertList.length === 0) continue;
-
-				const targetAlert = alertForSubscriber(alertList[0], sub.language === 'ru' ? 'ru' : 'en', sub.wind_unit);
-				const decision = shouldSendAlertToSubscriber(sub, targetAlert, now);
-				if (!decision.send) continue;
+				const chosen = alertList.find(alert => shouldSendAlertToSubscriber(sub, alert, now).send);
+				if (!chosen) {
+					skipped++;
+					continue;
+				}
+				const targetAlert = alertForSubscriber(chosen, sub.language === 'ru' ? 'ru' : 'en', sub.wind_unit);
 
 				// 5. Send push if VAPID is configured
 				if (vapidPrivateKey && publicVapidKey) {
@@ -149,50 +168,47 @@ export async function handleScheduled(env: Env): Promise<{ citiesEvaluated: numb
 					// backfilled to APP_BASE_PATH by the one-off migration, so no fallback
 					// here: '' is a legitimate root-domain path and must be preserved.
 					const pushResult = await sendWebPush(sub, targetAlert, publicVapidKey, vapidPrivateKey, sub.base_path ?? '', sub.city_name);
-					if (pushResult.success) {
-						cityAlertsSent++;
-						pushesSent++;
-						// Update last_alert_sent_at
-						await env.DB.prepare('UPDATE subscriptions SET last_alert_sent_at = ? WHERE endpoint_hash = ?')
-							.bind(now, sub.endpoint_hash)
-							.run();
-					} else if (pushResult.statusCode === 410 || pushResult.statusCode === 404) {
-						// Subscriber unsubscribed or app deleted -> Self clean + log event
-						await env.DB.prepare('DELETE FROM subscriptions WHERE endpoint_hash = ?')
-							.bind(sub.endpoint_hash)
-							.run();
-						await env.DB.prepare(`
-							INSERT INTO analytics_events (install_id, event_type, platform, city_name, lang, timestamp)
-							VALUES (?, 'push_unsubscribed', ?, ?, ?, ?)
-						`).bind('sub_' + sub.endpoint_hash.slice(0, 16), sub.platform, sub.city_name, sub.language, now).run();
+					try {
+						if (pushResult.success) {
+							delivered.set(chosen.type, (delivered.get(chosen.type) ?? 0) + 1);
+							pushesSent++;
+							// Update last_alert_sent_at
+							await env.DB.prepare('UPDATE subscriptions SET last_alert_sent_at = ? WHERE endpoint_hash = ?')
+								.bind(now, sub.endpoint_hash)
+								.run();
+						} else if (pushResult.statusCode === 410 || pushResult.statusCode === 404) {
+							// Subscriber unsubscribed or app deleted -> Self clean + log event
+							await env.DB.prepare('DELETE FROM subscriptions WHERE endpoint_hash = ?')
+								.bind(sub.endpoint_hash)
+								.run();
+							await env.DB.prepare(`
+								INSERT INTO analytics_events (install_id, event_type, platform, city_name, lang, timestamp)
+								VALUES (?, 'push_unsubscribed', ?, ?, ?, ?)
+							`).bind('sub_' + sub.endpoint_hash.slice(0, 16), sub.platform, sub.city_name, sub.language, now).run();
+						} else {
+							failedPushes++;
+						}
+					} catch {
+						console.error('Subscription update failed');
 					}
 				}
 			}
 
-			if (cityAlertsSent > 0) {
-				// Record history
-				const alertType = (enAlerts[0] || ruAlerts[0])?.type || 'weather_alert';
+			for (const [alertType, cityAlertsSent] of delivered) {
 				await env.DB.prepare(`
 					INSERT INTO alert_history (city_key, alert_type, recipients_count, timestamp)
 					VALUES (?, ?, ?, ?)
 				`).bind(city.city_name, alertType, cityAlertsSent, now).run();
 			}
-		} catch (err) {
-			console.error(`Error processing city ${city.city_name}:`, err);
+		} catch {
+			console.error('City processing failed');
 		}
 	}
 
-	// 6. Retention cleanup: prune analytics older than 90 days and alert
-	// history older than 30 days (alert_history is scanned by /api/stats/summary).
-	const ninetyDaysAgo = now - 90 * 24 * 3600 * 1000;
-	const thirtyDaysAgo = now - 30 * 24 * 3600 * 1000;
-	try {
-		await env.DB.prepare('DELETE FROM analytics_events WHERE timestamp < ?').bind(ninetyDaysAgo).run();
-		await env.DB.prepare('DELETE FROM alert_history WHERE timestamp < ?').bind(thirtyDaysAgo).run();
-	} catch {
-		// ignore
-	}
-
+	console.info('Weather run', {
+		selected: cities.length, forecastsLoaded, skipped, pushesSent, failedPushes,
+		durationMs: Date.now() - now
+	});
 	return { citiesEvaluated: cities.length, pushesSent };
 }
 
@@ -210,7 +226,7 @@ export async function sendWebPush(
 	try {
 		// City name comes from the subscriber row — stored in that subscriber's
 		// language at subscribe/sync time, so no extra localization needed.
-		const title = cityName ? `${cityName}: ${alert.title}` : alert.title;
+		const title = cityName ? `${cityName}: ${alert.title}` : alert.title || 'Gradus';
 		const payloadJSON = JSON.stringify({
 			title,
 			body: alert.message,
@@ -245,7 +261,8 @@ export async function sendWebPush(
 		const response = await fetch(sub.endpoint, {
 			method: 'POST',
 			headers,
-			body: encrypted.body
+			signal: AbortSignal.timeout(10000),
+			body: new Uint8Array(encrypted.body)
 		});
 
 		if (response.status === 201 || response.status === 200 || response.status === 202) {

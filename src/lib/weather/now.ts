@@ -143,3 +143,20 @@ export function formatPrecipitationPhrase(
 
 	return 'No precipitation';
 }
+
+// Hourly precipitation refers to the interval ending at this timestamp.
+export function precipitationWindow(
+	hour: { time: string; weatherCode: number; precipitationProbability: number | null },
+	lang: Language
+): string {
+	const end = hour.time.slice(11, 16);
+	const snow = [71, 73, 75, 77, 85, 86].includes(hour.weatherCode);
+	const rain = [51, 53, 55, 61, 63, 65, 80, 81, 82].includes(hour.weatherCode);
+	const probability = hour.precipitationProbability;
+	const suffix = probability != null && probability > 0 ? ' · ' + probability + '%' : '';
+	if (lang === 'ru') {
+		const event = snow ? 'возможен снег' : rain ? 'возможен дождь' : 'возможны осадки';
+		return 'До ' + end + ' ' + event + suffix;
+	}
+	return (snow ? 'Snow' : rain ? 'Rain' : 'Precipitation') + ' possible by ' + end + suffix;
+}

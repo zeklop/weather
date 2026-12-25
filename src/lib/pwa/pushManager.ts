@@ -1,3 +1,4 @@
+import type { SettingsStore } from '$lib/stores/settings.svelte';
 import type { Location } from '$lib/types';
 import type { WindUnit } from '$lib/weather/units';
 
@@ -75,6 +76,20 @@ function sameApplicationServerKey(subscription: PushSubscription, expected: Uint
 	return true;
 }
 
+export function analyticsEnabled(): boolean {
+	try { return localStorage.getItem('weather:analytics') !== 'off'; }
+	catch { return false; }
+}
+
+export function alertPreferences(settings: SettingsStore) {
+	return {
+		rain: settings.precipitationAlerts,
+		freeze: settings.freezeAlerts,
+		severe: settings.severeAlerts,
+		quietHours: settings.quietHoursEnabled
+	};
+}
+
 function buildSubscribeBody(
 	fields: SubscriptionFields,
 	location: Location,
@@ -97,10 +112,31 @@ function buildSubscribeBody(
 	};
 }
 
+async function postWithTimeout(url: string, init: RequestInit): Promise<Response> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 10000);
+	try {
+		return await fetch(url, { ...init, signal: controller.signal });
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 export class PushManagerClient {
 	private workerUrl: string;
 	private publicVapidKey: string;
-	private syncController: AbortController | null = null;
+	private revision = 0;
+	private unsubscribing = false;
+	private confirmedInMemory = false;
+	private syncing = Promise.resolve();
+
+	get confirmed(): boolean {
+		try {
+			return localStorage.getItem('weather:pushSubscribed') === 'true' || this.confirmedInMemory;
+		} catch {
+			return this.confirmedInMemory;
+		}
+	}
 
 	constructor(config?: PushManagerConfig) {
 		// Reads from import.meta.env with graceful fallback
@@ -119,8 +155,8 @@ export class PushManagerClient {
 		return this.workerUrl;
 	}
 
-	async sendPing(locationName: string, lang: 'en' | 'ru' = 'en'): Promise<boolean> {
-		if (!this.isConfigured || typeof window === 'undefined') return false;
+	async sendPing(_locationName: string, lang: 'en' | 'ru' = 'en'): Promise<boolean> {
+		if (!this.isConfigured || !analyticsEnabled() || typeof window === 'undefined') return false;
 		try {
 			const installId = getAnonymousInstallId();
 			const platform = detectPlatform();
@@ -130,7 +166,6 @@ export class PushManagerClient {
 				body: JSON.stringify({
 					install_id: installId,
 					platform,
-					city_name: locationName,
 					lang
 				})
 			});
@@ -196,18 +231,19 @@ export class PushManagerClient {
 				return { success: false, error: 'Malformed push subscription object' };
 			}
 
-			const response = await fetch(`${this.workerUrl}/api/push/subscribe`, {
+			const response = await postWithTimeout(`${this.workerUrl}/api/push/subscribe`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(buildSubscribeBody(fields, location, lang, windUnit, alertTypes))
 			});
 
 			if (!response.ok) {
-				const errText = await response.text();
+				const errText = response.statusText;
 				return { success: false, error: `Worker error (${response.status}): ${errText}` };
 			}
 
-			localStorage.setItem('weather:pushSubscribed', 'true');
+			try { localStorage.setItem('weather:pushSubscribed', 'true'); }
+			catch { this.confirmedInMemory = true; }
 			return { success: true };
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err);
@@ -217,54 +253,53 @@ export class PushManagerClient {
 
 	async unsubscribe(): Promise<boolean> {
 		if (!isPushSupported()) return false;
+		this.unsubscribing = true;
+		this.revision++;
 		try {
+			await this.syncing;
 			const registration = await navigator.serviceWorker.ready;
 			const subscription = await registration.pushManager.getSubscription();
-			if (subscription) {
-				const endpoint = subscription.endpoint;
-				await subscription.unsubscribe();
-
-				if (this.isConfigured) {
-					await fetch(`${this.workerUrl}/api/push/unsubscribe`, {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ endpoint })
-					}).catch(() => {});
-				}
+			if (subscription && this.isConfigured) {
+				const response = await postWithTimeout(this.workerUrl + '/api/push/unsubscribe', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ endpoint: subscription.endpoint })
+				});
+				if (!response.ok) return false;
 			}
-			localStorage.removeItem('weather:pushSubscribed');
+			if (subscription) await subscription.unsubscribe();
+			this.confirmedInMemory = false;
+			try { localStorage.removeItem('weather:pushSubscribed'); }
+			catch { /* storage unavailable */ }
 			return true;
 		} catch {
 			return false;
+		} finally {
+			this.unsubscribing = false;
 		}
 	}
 
-	async syncLocation(location: Location, lang: 'en' | 'ru' = 'en', windUnit: WindUnit = 'ms'): Promise<void> {
-		if (!this.isConfigured || !isPushSupported()) return;
-		try {
-			const isSubscribed = localStorage.getItem('weather:pushSubscribed') === 'true';
-			if (!isSubscribed) return;
-
+	syncLocation(
+		location: Location, lang: 'en' | 'ru' = 'en', windUnit: WindUnit = 'ms',
+		flags?: ReturnType<typeof alertPreferences>
+	): Promise<void> {
+		if (!this.isConfigured || !isPushSupported() || this.unsubscribing || !this.confirmed) return Promise.resolve();
+		const id = ++this.revision;
+		// Serialize writes already sent to the Worker. Only the newest queued change matters.
+		this.syncing = this.syncing.then(async () => {
+			if (id !== this.revision || !this.confirmed) return;
 			const subscription = await this.getExistingSubscription();
-			if (!subscription) return;
-
+			if (!subscription || id !== this.revision) return;
 			const fields = extractSubscriptionFields(subscription);
 			if (!fields) return;
-
-			// Abort an in-flight sync so rapid setting changes cannot land out of
-			// order and overwrite newer values in D1 — the latest call always wins.
-			this.syncController?.abort();
-			this.syncController = new AbortController();
-
-			await fetch(`${this.workerUrl}/api/push/subscribe`, {
+			const response = await postWithTimeout(this.workerUrl + '/api/push/subscribe', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(buildSubscribeBody(fields, location, lang, windUnit)),
-				signal: this.syncController.signal
+				body: JSON.stringify(buildSubscribeBody(fields, location, lang, windUnit, flags))
 			});
-		} catch {
-			// silent fallback (including the aborted stale sync)
-		}
+			if (!response.ok) throw new Error('Sync failed');
+		}).catch(() => console.warn('Push preferences not synced'));
+		return this.syncing;
 	}
 }
 

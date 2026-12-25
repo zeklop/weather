@@ -25,6 +25,11 @@ describe('Weather Alert Evaluator', () => {
 
 		const enAlerts = evaluateWeatherConditions(mockForecast, 'en', 0);
 		expect(enAlerts[0].title).toBe('Rain expected soon');
+
+		mockForecast.hourly.weather_code[1] = 95;
+		mockForecast.hourly.temperature_2m[1] = null as unknown as number;
+		expect(evaluateWeatherConditions(mockForecast).map(alert => alert.type))
+			.toEqual(['thunderstorm', 'precipitation']);
 	});
 
 	it('detects severe thunderstorm and gale wind', () => {

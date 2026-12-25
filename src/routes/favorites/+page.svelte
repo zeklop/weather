@@ -4,8 +4,9 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { getForecast } from '$lib/api/openMeteo';
-	import { cacheKey, createForecastCache, statusOf } from '$lib/cache/forecastCache';
+	import { cacheKey, statusOf } from '$lib/cache/forecastCache';
 	import { openSearch } from '$lib/components/SearchSheet.svelte';
+	import { getForecastStore } from '$lib/stores/context';
 	import { getFavoritesStore } from '$lib/stores/favorites.svelte';
 	import { getLocationStore } from '$lib/stores/location.svelte';
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
@@ -13,7 +14,8 @@
 	import WeatherIcon from '$lib/components/WeatherIcon.svelte';
 	import { getWeatherVisual } from '$lib/weather/wmo';
 	import { isDay } from '$lib/weather/dayNight';
-	import { formatTimeShort } from '$lib/weather/format';
+	import { getWallNow } from '$lib/weather/now';
+	import { formatStaleTime } from '$lib/weather/format';
 	import { formatTemp } from '$lib/weather/units';
 	import type { CachedForecast, Location } from '$lib/types';
 
@@ -22,9 +24,7 @@
 	const settings = getSettingsStore();
 	const lang = $derived(settings.language);
 
-	// A fresh cache instance over the shared localStorage layer — the same key
-	// the forecast store uses, so favorites share (and warm) its entries.
-	const cache = typeof localStorage !== 'undefined' ? createForecastCache(localStorage) : null;
+	const cache = getForecastStore().cache;
 
 	type Row = {
 		entry: CachedForecast | null;
@@ -42,7 +42,6 @@
 
 	async function loadAllFavorites(force = false): Promise<void> {
 		const activeCache = cache;
-		if (activeCache === null) return;
 		const seq = ++currentLoadSeq;
 		const currentList = favorites.list;
 		const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -170,24 +169,26 @@
 
 	let dragFrom = $state<number | null>(null);
 	let dragTo = $state(0);
-	let dragStartY = 0;
-	let dragRowHeight = 57;
+	let rowCenters: number[] = [];
+	let offsetY = 0;
 
 	function onHandleDown(e: PointerEvent, index: number): void {
-		if (e.button !== 0) return; // primary button only; keep the context menu
-		e.preventDefault(); // no text selection / native scroll intent
-		const row = document.querySelector('.fav-row');
-		dragRowHeight = row?.getBoundingClientRect().height ?? 57;
-		// pageY (not clientY): a wheel scroll mid-drag must not skew the delta.
-		dragStartY = e.pageY;
-		dragFrom = index;
-		dragTo = index;
+		if (e.button !== 0 || !e.isPrimary || dragFrom !== null) return;
+		e.preventDefault();
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		rowCenters = Array.from(document.querySelectorAll('.fav-row'), row => {
+			const rect = row.getBoundingClientRect();
+			return rect.top + window.scrollY + rect.height / 2;
+		});
+		offsetY = rowCenters[index]! - e.pageY;
+		dragFrom = dragTo = index;
 	}
 
 	function onHandleMove(e: PointerEvent): void {
-		if (dragFrom === null) return;
-		const max = favorites.list.length - 1;
-		dragTo = Math.max(0, Math.min(max, dragFrom + Math.round((e.pageY - dragStartY) / dragRowHeight)));
+		if (dragFrom === null || !e.isPrimary) return;
+		const y = e.pageY + offsetY;
+		dragTo = rowCenters.reduce((closest, center, index) =>
+			Math.abs(center - y) < Math.abs(rowCenters[closest]! - y) ? index : closest, dragFrom);
 	}
 
 	function onHandleUp(): void {
@@ -243,11 +244,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('favorites.title', lang)} | {t('app.title', lang)}</title>
-	<meta name="description" content={t('favorites.description', lang)} />
-</svelte:head>
-
 <h1 class="sr-only">{t('favorites.title', lang)}</h1>
 
 {#if !mounted}
@@ -296,6 +292,7 @@
 					onpointermove={onHandleMove}
 					onpointerup={onHandleUp}
 					onpointercancel={onHandleCancel}
+					onlostpointercapture={onHandleCancel}
 					onkeydown={(e) => onHandleKey(e, i)}
 				>
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -320,7 +317,7 @@
 					<span class="fav-side">
 						{#if row?.entry}
 							<span class="fav-temp">{formatTemp(row.entry.payload.current.temperature)}</span>
-							<span class="fav-time">{formatTimeShort(row.entry.payload.current.time)}</span>
+							<span class="fav-time">{formatStaleTime(row.entry.payload.current.time, getWallNow(row.entry.payload.timezone), lang)}</span>
 						{:else if row?.offline}
 							<span class="fav-error">{t('favorites.noNetwork', lang)}</span>
 						{:else if row?.failed}
@@ -419,7 +416,7 @@
 
 	.fav-handle {
 		flex-shrink: 0;
-		width: 40px; /* hit target ~44px вместе с gap'ом справа */
+		width: 44px;
 		height: 44px;
 		margin-right: var(--space-1);
 		display: grid;

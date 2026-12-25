@@ -1,3 +1,4 @@
+import { browserStorage } from './memoryStorage';
 import { geoId } from '../api/geocoding';
 import type { ResolvedPlace } from '../api/reverseGeocode';
 import type { Location } from '../types';
@@ -20,10 +21,6 @@ export type FavoritesStore = {
 	moveFavorite(fromIndex: number, toIndex: number): void;
 	renameFavorite(key: string, resolved: ResolvedPlace): void;
 };
-
-function defaultStorage(): Storage | null {
-	return typeof localStorage !== 'undefined' ? localStorage : null;
-}
 
 function isLocation(value: unknown): value is Location {
 	if (typeof value !== 'object' || value === null) return false;
@@ -90,7 +87,7 @@ function readFavorites(storage: Storage | null): Location[] {
 	return locations;
 }
 
-export function createFavoritesStore(storage: Storage | null = defaultStorage()): FavoritesStore {
+export function createFavoritesStore(storage: Storage | null = browserStorage()): FavoritesStore {
 	let list = $state<Location[]>(readFavorites(storage));
 
 	function persist(): void {

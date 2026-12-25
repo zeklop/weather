@@ -94,13 +94,21 @@ describe('astronomy module', () => {
 			expect(arc.sunY).toBe(80);
 		});
 
-		it('handles null sunrise/sunset in polar regions gracefully without NaN', () => {
+		it('does not invent a polar day when data is missing', () => {
 			const arc = getSunArcInfo(null, null, '2026-08-21T12:00');
-			expect(arc.status).toBe('polar_day');
+			expect(arc.status).toBe('unknown');
 			expect(Number.isNaN(arc.sunX)).toBe(false);
 			expect(Number.isNaN(arc.sunY)).toBe(false);
 			expect(arc.minutesToSunrise).toBeNull();
 			expect(arc.minutesToSunset).toBeNull();
+		});
+
+		it('tracks daylight across midnight and uses the next sunrise after sunset', () => {
+			const arc = getSunArcInfo('2026-06-20T04:30', '2026-06-21T01:00', '2026-06-21T00:45');
+			expect(arc.status).toBe('day');
+			expect(arc.minutesToSunset).toBe(15);
+			expect(getSunArcInfo('2026-09-10T07:00', '2026-09-10T19:00', '2026-09-10T23:00',
+				50, '2026-09-11T07:03').minutesToSunrise).toBe(483);
 		});
 
 		it('infers polar_night for arctic latitude in winter', () => {

@@ -1,3 +1,4 @@
+import { browserStorage } from './memoryStorage';
 import { base } from '$app/paths';
 import type { ForecastPayload } from '$lib/types';
 import {
@@ -24,12 +25,9 @@ export type AlertsStore = {
 export type CreateAlertsStoreOptions = {
 	settingsStore?: SettingsStore;
 	storage?: Storage | null;
+	getCityId?: () => string;
 	getPayload?: () => ForecastPayload | null;
 };
-
-function defaultStorage(): Storage | null {
-	return typeof localStorage !== 'undefined' ? localStorage : null;
-}
 
 function getBrowserPermission(): NotificationPermission {
 	if (typeof Notification === 'undefined') {
@@ -38,12 +36,13 @@ function getBrowserPermission(): NotificationPermission {
 	return Notification.permission;
 }
 
-function readLastSentTimestamps(storage: Storage | null): Partial<Record<AlertType, number>> {
+function readLastSentTimestamps(storage: Storage | null): Record<string, number> {
 	if (!storage) return {};
 	try {
 		const raw = storage.getItem(LAST_SENT_KEY);
 		if (!raw) return {};
-		return JSON.parse(raw);
+		const record = JSON.parse(raw);
+		return record && typeof record === 'object' && !Array.isArray(record) ? record : {};
 	} catch {
 		return {};
 	}
@@ -51,7 +50,7 @@ function readLastSentTimestamps(storage: Storage | null): Partial<Record<AlertTy
 
 function persistLastSentTimestamps(
 	storage: Storage | null,
-	timestamps: Partial<Record<AlertType, number>>
+	timestamps: Record<string, number>
 ): void {
 	if (!storage) return;
 	try {
@@ -126,7 +125,7 @@ function dispatchNotification(alert: WeatherAlert): void {
 }
 
 export function createAlertsStore(options: CreateAlertsStoreOptions = {}): AlertsStore {
-	const storage = options.storage ?? defaultStorage();
+	const storage = options.storage ?? browserStorage();
 	const settings = options.settingsStore ?? getSettingsStore();
 	const getPayload = options.getPayload ?? (() => null);
 
@@ -163,7 +162,7 @@ export function createAlertsStore(options: CreateAlertsStoreOptions = {}): Alert
 
 	function dismissAlert(id: string): void {
 		if (!dismissedIds.includes(id)) {
-			dismissedIds = [...dismissedIds, id];
+			dismissedIds = [...dismissedIds, id].slice(-DISMISSED_LIMIT);
 			persistDismissedIds(storage, dismissedIds);
 		}
 	}
@@ -183,25 +182,27 @@ export function createAlertsStore(options: CreateAlertsStoreOptions = {}): Alert
 			freeze: settings.freezeAlerts
 		};
 
+		const city = options.getCityId?.();
+		const prefix = city ? city + ':' : '';
 		const evaluated = evaluateWeatherAlerts(payload, {
 			lang: settings.language,
 			nowMs,
 			quietHours: settings.quietHoursEnabled,
-			enabledTypes,
-			lastSentTimestamps
+			enabledTypes
 		});
 
-		alerts = evaluated;
+		alerts = evaluated.map(alert => ({ ...alert, id: prefix + alert.id }));
 
 		// If notifications enabled and permission granted, emit browser notification
 		if (settings.alertsEnabled && permission === 'granted') {
-			for (const alert of evaluated) {
-				const lastSent = lastSentTimestamps[alert.type];
+			for (const alert of alerts) {
+				const lastSent = lastSentTimestamps[prefix + alert.type];
 				if (lastSent == null || nowMs - lastSent >= 3 * 60 * 60 * 1000) {
 					dispatchNotification(alert);
 					lastSentTimestamps = {
-						...lastSentTimestamps,
-						[alert.type]: nowMs
+						...Object.fromEntries(Object.entries(lastSentTimestamps)
+							.filter(([, timestamp]) => nowMs - timestamp < 3 * 60 * 60 * 1000)),
+						[prefix + alert.type]: nowMs
 					};
 					persistLastSentTimestamps(storage, lastSentTimestamps);
 				}

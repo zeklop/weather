@@ -27,23 +27,23 @@ export function evaluateWeatherConditions(
 ): WeatherAlertMessage[] {
 	const alerts: WeatherAlertMessage[] = [];
 	const hourly = data.hourly;
-	if (!hourly || !hourly.time || hourly.time.length <= nowIndex + 2) {
+	if (nowIndex < 0 || !hourly || !hourly.time || hourly.time.length <= nowIndex + 2) {
 		return alerts;
 	}
 
-	const currentPrecip = hourly.precipitation[nowIndex] || 0;
-	const currentProb = hourly.precipitation_probability[nowIndex] || 0;
-	const currentTemp = hourly.temperature_2m[nowIndex] || 0;
+	const currentPrecip = hourly.precipitation?.[nowIndex] ?? NaN;
+	const currentProb = hourly.precipitation_probability?.[nowIndex] ?? NaN;
+	const currentTemp = hourly.temperature_2m?.[nowIndex] ?? NaN;
 
 	// Check next 2-3 hours
-	const nextPrecip1 = hourly.precipitation[nowIndex + 1] || 0;
-	const nextProb1 = hourly.precipitation_probability[nowIndex + 1] || 0;
-	const nextCode1 = hourly.weather_code[nowIndex + 1] || 0;
-	const nextTemp1 = hourly.temperature_2m[nowIndex + 1] || 0;
-	const nextGust1 = hourly.wind_gusts_10m[nowIndex + 1] || 0;
+	const nextPrecip1 = hourly.precipitation?.[nowIndex + 1] ?? NaN;
+	const nextProb1 = hourly.precipitation_probability?.[nowIndex + 1] ?? NaN;
+	const nextCode1 = hourly.weather_code?.[nowIndex + 1] ?? NaN;
+	const nextTemp1 = hourly.temperature_2m?.[nowIndex + 1] ?? NaN;
+	const nextGust1 = hourly.wind_gusts_10m?.[nowIndex + 1] ?? NaN;
 
 	// 1. Precipitation Transition (Clear now -> Rain/Snow in next 1-2 hours)
-	const isCurrentlyDry = currentPrecip < 0.2 && currentProb < 35;
+	const isCurrentlyDry = Number.isFinite(currentPrecip) && Number.isFinite(currentProb) && currentPrecip < 0.2 && currentProb < 35;
 	const isUpcomingPrecip = nextPrecip1 >= 0.4 || nextProb1 >= 60 || [51, 53, 55, 61, 63, 65, 71, 73, 75, 80, 81, 82, 85, 86].includes(nextCode1);
 
 	if (isCurrentlyDry && isUpcomingPrecip) {
@@ -54,7 +54,7 @@ export function evaluateWeatherConditions(
 				type: 'precipitation',
 				severity: 'info',
 				title: lang === 'ru' ? 'Ожидается снегопад' : 'Snow expected soon',
-				message: lang === 'ru' ? 'Снег начнется в ближайшие 1–2 часа' : 'Snow expected within the next 1–2 hours',
+				message: lang === 'ru' ? 'В ближайший час возможен снег' : 'Snow is possible in the next hour',
 				icon: 'snow'
 			});
 		} else {
@@ -63,14 +63,14 @@ export function evaluateWeatherConditions(
 				type: 'precipitation',
 				severity: 'info',
 				title: lang === 'ru' ? 'Ожидается дождь' : 'Rain expected soon',
-				message: lang === 'ru' ? 'Осадки начнутся в ближайшие 1–2 часа' : 'Rain expected within the next 1–2 hours',
+				message: lang === 'ru' ? 'В ближайший час возможен дождь' : 'Rain is possible in the next hour',
 				icon: 'rain'
 			});
 		}
 	}
 
 	// 2. Severe Weather (Thunderstorm or Gale)
-	const isThunderstorm = [95, 96, 99].includes(nextCode1) || [95, 96, 99].includes(hourly.weather_code[nowIndex] || 0);
+	const isThunderstorm = [95, 96, 99].includes(nextCode1) || [95, 96, 99].includes(hourly.weather_code?.[nowIndex] ?? NaN);
 	if (isThunderstorm) {
 		alerts.push({
 			id: 'severe_storm',
@@ -80,11 +80,11 @@ export function evaluateWeatherConditions(
 			message: lang === 'ru' ? 'Возможна гроза, сильный ливень и порывистый ветер' : 'Thunderstorm, heavy rain and wind gusts possible',
 			icon: 'thunderstorm'
 		});
-	} else if (nextGust1 >= 17) {
+	} else if (Number.isFinite(nextGust1) && nextGust1 >= 17) {
 		// Local wall-clock label from "YYYY-MM-DDTHH:00" — e.g. "15:00".
 		const m = /T(\d{2}):\d{2}$/.exec(hourly.time[nowIndex + 1] || '');
 		const hourLabel = m ? `${m[1]}:00` : undefined;
-		const at = m ? ` ${lang === 'ru' ? 'около' : 'around'} ${m[1]}:00` : '';
+		const at = m ? ` ${lang === 'ru' ? 'до' : 'by'} ${m[1]}:00` : '';
 		alerts.push({
 			id: 'severe_wind',
 			type: 'severe_wind',
@@ -100,7 +100,7 @@ export function evaluateWeatherConditions(
 	}
 
 	// 3. Freeze Transition (Current > 0°C -> Next <= 0°C)
-	if (currentTemp > 0.5 && nextTemp1 <= 0) {
+	if (Number.isFinite(currentTemp) && Number.isFinite(nextTemp1) && currentTemp > 0 && nextTemp1 <= 0) {
 		alerts.push({
 			id: 'freeze_alert',
 			type: 'frost',
@@ -111,5 +111,6 @@ export function evaluateWeatherConditions(
 		});
 	}
 
-	return alerts;
+	const priority = { severe: 2, warning: 1, info: 0 };
+	return alerts.sort((a, b) => priority[b.severity] - priority[a.severity]);
 }

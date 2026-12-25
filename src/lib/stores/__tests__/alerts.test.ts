@@ -95,9 +95,11 @@ describe('createAlertsStore', () => {
 		payload.hourly[1]!.precipitationProbability = 80;
 		payload.hourly[1]!.weatherCode = 61;
 
+		let city = 'first';
 		const alertsStore = createAlertsStore({
 			settingsStore: settings,
 			storage,
+			getCityId: () => city,
 			getPayload: () => payload
 		});
 
@@ -107,6 +109,9 @@ describe('createAlertsStore', () => {
 
 		alertsStore.dismissAlert(activeId!);
 		expect(alertsStore.activeAlert).toBeNull();
+		city = 'second';
+		alertsStore.evaluate(Date.UTC(2026, 7, 20, 11, 15));
+		expect(alertsStore.activeAlert?.type).toBe('precipitation');
 	});
 
 	it('requests notification permission and updates state', async () => {

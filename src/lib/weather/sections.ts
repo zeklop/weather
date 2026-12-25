@@ -23,13 +23,13 @@ export const SECTIONS_METADATA: readonly SectionMeta[] = [
 	{ id: 'alerts', titleKey: 'sections.alerts', defaultVisible: true, locked: true },
 	{ id: 'precipHeuristic', titleKey: 'sections.precipHeuristic', defaultVisible: true },
 	{ id: 'hourlyRail', titleKey: 'sections.hourlyRail', defaultVisible: true },
+	{ id: 'dailyForecast', titleKey: 'sections.dailyForecast', defaultVisible: true },
 	{ id: 'precipChart', titleKey: 'sections.precipChart', defaultVisible: true },
 	{ id: 'metrics', titleKey: 'sections.metrics', defaultVisible: true },
 	{ id: 'airQuality', titleKey: 'sections.airQuality', defaultVisible: true },
 	{ id: 'astronomy', titleKey: 'sections.astronomy', defaultVisible: true },
 	{ id: 'marine', titleKey: 'sections.marine', defaultVisible: true },
-	{ id: 'today', titleKey: 'sections.today', defaultVisible: true },
-	{ id: 'dailyForecast', titleKey: 'sections.dailyForecast', defaultVisible: true }
+	{ id: 'today', titleKey: 'sections.today', defaultVisible: true }
 ] as const;
 
 export const DEFAULT_SECTION_ORDER: SectionId[] = SECTIONS_METADATA.map((s) => s.id);

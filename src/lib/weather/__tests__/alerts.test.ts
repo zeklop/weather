@@ -81,7 +81,7 @@ describe('evaluateWeatherAlerts - Precipitation Trigger', () => {
 		expect(precipAlert?.severity).toBe('warning');
 		expect(precipAlert?.title).toBe('Precipitation Alert');
 		expect(precipAlert?.message).toContain('Rain');
-		expect(precipAlert?.message).toContain('Take an umbrella');
+		expect(precipAlert?.message).toContain('by 15:00 · 70%');
 	});
 
 	it('triggers precipitation alert when dry now and precip > 0.2mm in next 1-2 hours', () => {
@@ -99,7 +99,7 @@ describe('evaluateWeatherAlerts - Precipitation Trigger', () => {
 		const precipAlert = alerts.find((a) => a.type === 'precipitation');
 		expect(precipAlert).toBeDefined();
 		expect(precipAlert?.title).toBe('Приближение осадков');
-		expect(precipAlert?.message).toContain('зонт');
+		expect(precipAlert?.message).toContain('До 15:00 возможен дождь');
 	});
 
 	it('does NOT trigger precipitation alert when already raining now', () => {
@@ -207,7 +207,7 @@ describe('evaluateWeatherAlerts - Severe Weather Trigger', () => {
 		expect(severeAlert).toBeDefined();
 		expect(severeAlert?.severity).toBe('severe');
 		expect(severeAlert?.critical).toBe(true);
-		expect(severeAlert?.message).toContain('16 m/s');
+		expect(severeAlert?.message).toContain('22 m/s');
 	});
 });
 

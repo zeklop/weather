@@ -102,7 +102,14 @@ export function updateRadarLayer(
 	if (!map) return;
 
 	try {
-		// If source already exists, re-creating or updating tiles
+		const source = map.getSource(RADAR_SOURCE_ID);
+		if (source?.setTiles && map.getLayer(RADAR_LAYER_ID) && map.setLayoutProperty) {
+			map.setLayoutProperty(RADAR_LAYER_ID, 'visibility', visible ? 'visible' : 'none');
+			map.setPaintProperty?.(RADAR_LAYER_ID, 'raster-opacity', opacity);
+			if (visible && source.tiles?.[0] !== tileUrl) source.setTiles([tileUrl]);
+			return;
+		}
+		// Recreate the pair if the style was partially replaced.
 		if (map.getLayer(RADAR_LAYER_ID)) {
 			map.removeLayer(RADAR_LAYER_ID);
 		}

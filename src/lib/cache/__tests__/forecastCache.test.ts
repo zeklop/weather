@@ -177,6 +177,13 @@ describe('createForecastCache', () => {
 		expect(Object.keys(JSON.parse(raw!).entries)).toEqual([moscow, us]);
 	});
 
+	it('preserves entries written by another instance', () => {
+		const other = createForecastCache(storage);
+		other.set('b', makeEntry(100));
+		cache.set('a', makeEntry(101));
+		expect(createForecastCache(storage).get('b')).toEqual(makeEntry(100));
+	});
+
 	it('set/get roundtrip hits the runtime layer first', () => {
 		const key = cacheKey(55.75204, 37.61781);
 		const entry = makeEntry(123);

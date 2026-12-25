@@ -101,7 +101,7 @@
 			<!-- Marker indicator -->
 			<div
 				class="gauge-marker"
-				style="left: {Math.max(2, Math.min(98, (aqi / 100) * 100))}%; --marker-color: {aqiColor};"
+				style="left: {Math.max(2, Math.min(98, (aqi / 120) * 100))}%; --marker-color: {aqiColor};"
 			></div>
 		</div>
 	{/if}
@@ -123,6 +123,7 @@
 	<button
 		type="button"
 		class="accordion-toggle"
+		disabled={!data}
 		aria-expanded={isExpanded}
 		onclick={() => (isExpanded = !isExpanded)}
 	>
@@ -135,7 +136,7 @@
 		<div class="accordion-content" role="region" aria-label={t('airQualityDetails.title', lang)}>
 			<!-- Pollutants Sub-section -->
 			<div class="pollutants-section">
-				<div class="sub-heading">{t('home.metricsTitle', lang)}</div>
+				<div class="sub-heading">{t('airQualityDetails.pollutants', lang)}</div>
 				<div class="pollutants-grid">
 					{#each pollutantList as p}
 						{@const val = data.pollutants[p.key]}
@@ -236,7 +237,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		background: var(--bg-primary);
+		background: var(--bg-card);
 		padding: 4px 10px;
 		border-radius: 12px;
 		border-left: 3px solid var(--aqi-color, var(--accent));
@@ -251,7 +252,7 @@
 	.aqi-status {
 		font-size: 0.75rem;
 		font-weight: 600;
-		color: var(--aqi-color, var(--text-primary));
+		color: var(--text-primary);
 	}
 
 	.gauge-wrap {
@@ -317,11 +318,12 @@
 	}
 
 	.accordion-toggle {
+		min-height: 44px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		width: 100%;
-		background: var(--bg-primary);
+		background: var(--bg-card);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
 		padding: 8px 12px;
@@ -389,7 +391,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		background: var(--bg-primary);
+		background: var(--bg-card);
 		padding: 6px 10px;
 		border-radius: 8px;
 	}
@@ -426,7 +428,7 @@
 	.pollen-status-note {
 		font-size: 0.75rem;
 		color: var(--text-secondary);
-		background: var(--bg-primary);
+		background: var(--bg-card);
 		padding: 8px 12px;
 		border-radius: 8px;
 	}
@@ -447,7 +449,7 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 3px;
-		background: var(--bg-primary);
+		background: var(--bg-card);
 		padding: 6px 10px;
 		border-radius: 8px;
 	}

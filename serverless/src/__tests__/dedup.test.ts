@@ -3,8 +3,14 @@ import { isQuietHours, shouldSendAlertToSubscriber } from '../alerts/dedup';
 import type { SubscriptionRecord, WeatherAlertMessage } from '../types';
 
 describe('Alert Deduplication & Suppression', () => {
+	it.each([[22, 30, false], [23, 0, true], [6, 59, true], [7, 0, false]] as const)(
+		'applies local quiet hours at %i:%i', (hour, minute, expected) => {
+			expect(isQuietHours('UTC', Date.UTC(2026, 8, 1, hour, minute))).toBe(expected);
+		}
+	);
+
 	it('evaluates quiet hours accurately in subscriber timezone', () => {
-		// 2026-08-21 03:00 UTC = 06:00 in Moscow (Europe/Moscow is UTC+3) -> Quiet hours (< 8am)
+		// 2026-08-21 03:00 UTC = 06:00 in Moscow (Europe/Moscow is UTC+3) -> Quiet hours (< 7am)
 		const timestampNightInMoscow = Date.UTC(2026, 7, 21, 3, 0);
 		expect(isQuietHours('Europe/Moscow', timestampNightInMoscow)).toBe(true);
 
@@ -44,6 +50,9 @@ describe('Alert Deduplication & Suppression', () => {
 		const result = shouldSendAlertToSubscriber(activeSub, alert, now);
 		expect(result.send).toBe(false);
 		expect(result.reason).toBe('app_recently_active');
+		expect(shouldSendAlertToSubscriber(activeSub, {
+			...alert, type: 'thunderstorm', severity: 'severe'
+		}, now).send).toBe(true);
 	});
 
 	it('suppresses alert when subscriber received a push less than 3 hours ago (cooldown)', () => {

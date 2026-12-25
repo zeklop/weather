@@ -74,7 +74,7 @@ describe('cron push base path resolution', () => {
 		globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
 			const url = String(input);
 			if (url.includes('api.open-meteo.com')) {
-				return new Response(JSON.stringify({ hourly: { time: [] }, timezone: 'UTC' }), { status: 200 });
+				return new Response(JSON.stringify({ hourly: { time: [new Date().toISOString().slice(0, 13) + ':00'] }, timezone: 'UTC' }), { status: 200 });
 			}
 			return new Response(null, { status: 201 });
 		}) as unknown as typeof fetch;

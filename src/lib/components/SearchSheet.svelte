@@ -238,7 +238,7 @@
 			return;
 		}
 
-		if (status !== 'results' || results.length === 0) return;
+		if (event.target !== inputEl || event.isComposing || status !== 'results' || results.length === 0) return;
 		if (event.key === 'ArrowDown') {
 			event.preventDefault();
 			highlight = (highlight + 1) % results.length;

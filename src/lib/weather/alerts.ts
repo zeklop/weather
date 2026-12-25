@@ -1,9 +1,10 @@
 import type { ForecastPayload } from '$lib/types';
 import type { Language } from '$lib/i18n/translations';
-import { getWallNow, getHourStartIdx, wallMinutesBetween, spanWord } from './now';
+import { getWallNow, getHourStartIdx, precipitationWindow } from './now';
 import { getWeatherVisual } from './wmo';
 import { t } from '$lib/i18n';
-import { formatTemp } from './units';
+import { activeUnits } from './unitsState.svelte';
+import { formatTemp, msToMph } from './units';
 
 export type AlertType = 'precipitation' | 'severe' | 'freeze';
 export type AlertSeverity = 'info' | 'warning' | 'severe';
@@ -82,21 +83,8 @@ export function evaluateWeatherAlerts(
 
 			if (precipHour) {
 				const visual = getWeatherVisual(precipHour.weatherCode, lang);
-				const minutes = wallMinutesBetween(nowIso, precipHour.time);
 				const title = t('alerts.precipitationTitle', lang);
-
-				let message: string;
-				if (lang === 'ru') {
-					message =
-						minutes > 0
-							? `Через ~${spanWord(minutes, 'ru')} ожидается ${visual.shortLabel.toLowerCase()}. Не забудьте взять зонт!`
-							: `Ожидаются осадки в ближайшие 2 часа. Не забудьте взять зонт!`;
-				} else {
-					message =
-						minutes > 0
-							? `${visual.shortLabel} expected in ~${spanWord(minutes, 'en')}. Take an umbrella!`
-							: `Precipitation expected in the next 2 hours. Take an umbrella!`;
-				}
+				const message = precipitationWindow(precipHour, lang);
 
 				alerts.push({
 					id: `precip-${precipHour.time}`,
@@ -122,10 +110,10 @@ export function evaluateWeatherAlerts(
 			payload.current.windSpeed,
 			...nearHours.map((h) => h.windSpeed)
 		);
-		const maxGust = Math.max(
-			payload.current.windGusts,
-			...nearHours.map((h) => h.windSpeed * 1.3) // fallback estimation if gust not in hour
-		);
+		const maxGust = payload.current.windGusts;
+		const windText = (ms: number) => activeUnits.wind === 'mph'
+			? Math.round(msToMph(ms)) + (lang === 'ru' ? ' миль/ч' : ' mph')
+			: Math.round(ms) + (lang === 'ru' ? ' м/с' : ' m/s');
 
 		const isWindSevere = maxWind >= 15 || payload.current.windGusts >= 18;
 
@@ -140,16 +128,16 @@ export function evaluateWeatherAlerts(
 
 			let message: string;
 			if (activeCode === 95 || activeCode === 96 || activeCode === 99) {
-				const gustVal = Math.round(maxGust >= 15 ? maxGust : payload.current.windGusts);
+				const gustVal = Math.round(maxGust);
 				if (lang === 'ru') {
 					message =
 						gustVal >= 15
-							? `Штормовое предупреждение: гроза с порывами ветра до ${gustVal} м/с`
+							? `Штормовое предупреждение: гроза с порывами ветра до ${windText(maxGust)}`
 							: `Штормовое предупреждение: гроза`;
 				} else {
 					message =
 						gustVal >= 15
-							? `Severe alert: Thunderstorm with gusts up to ${gustVal} m/s`
+							? `Severe alert: Thunderstorm with gusts up to ${windText(maxGust)}`
 							: `Severe alert: Thunderstorm`;
 				}
 			} else if (activeCode === 75 || activeCode === 86) {
@@ -158,11 +146,11 @@ export function evaluateWeatherAlerts(
 						? `Штормовое предупреждение: сильный снегопад`
 						: `Severe alert: Heavy snowfall`;
 			} else {
-				const windVal = Math.round(maxWind);
-				message =
-					lang === 'ru'
-						? `Штормовое предупреждение: сильный ветер до ${windVal} м/с`
-						: `Severe alert: Strong winds up to ${windVal} m/s`;
+				const gust = maxGust >= 18 && maxGust > maxWind;
+				const speed = windText(gust ? maxGust : maxWind);
+				message = lang === 'ru'
+					? (gust ? 'Порывы ветра до ' : 'Сильный ветер до ') + speed
+					: (gust ? 'Wind gusts up to ' : 'Strong winds up to ') + speed;
 			}
 
 			alerts.push({
@@ -192,7 +180,7 @@ export function evaluateWeatherAlerts(
 			const message =
 				lang === 'ru'
 					? `Внимание: температура опускается до ${formattedMin}, на дорогах возможна гололедица`
-					: `Freeze alert: Temp dropping below 0°C, icy roads possible`;
+					: `Freeze alert: Temperature falling to ${activeUnits.temperature === 'fahrenheit' ? '32°F' : '0°C'} or below, icy roads possible`;
 
 			alerts.push({
 				id: `freeze-${nowIso.slice(0, 10)}`,
@@ -211,11 +199,13 @@ export function evaluateWeatherAlerts(
 				const lowestFuture = Math.min(...futureTemps);
 				const drop = currentTemp - lowestFuture;
 				if (drop >= 5) {
+					const delta = activeUnits.temperature === 'fahrenheit'
+						? Math.round(drop * 1.8) + '°F' : Math.round(drop) + '°C';
 					const title = lang === 'ru' ? 'Резкое похолодание' : 'Sharp Temperature Drop';
 					const message =
 						lang === 'ru'
-							? `Температура снизится на ${Math.round(drop)}°C в ближайшие часы`
-							: `Temperature will drop by ${Math.round(drop)}°C in the coming hours`;
+							? `Температура снизится на ${delta} в ближайшие часы`
+							: `Temperature will drop by ${delta} in the coming hours`;
 
 					alerts.push({
 						id: `drop-${nowIso.slice(0, 10)}`,

@@ -1,17 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getForecastStore } from '$lib/stores/context';
-	import { getLocationStore } from '$lib/stores/location.svelte';
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { t } from '$lib/i18n';
 	import WeatherIcon from '$lib/components/WeatherIcon.svelte';
 	import { getWeatherVisual, type WeatherVisual } from '$lib/weather/wmo';
 	import {
-		formatDateShort,
 		formatDayAndDate,
 		formatDayHeader,
 		formatHour,
-		formatTimeShort,
+		formatStaleTime,
 		isToday
 	} from '$lib/weather/format';
 	import { getHourStartIdx, getWallNow } from '$lib/weather/now';
@@ -19,7 +17,6 @@
 	import { isDay } from '$lib/weather/dayNight';
 	import type { DayForecast, HourForecast } from '$lib/types';
 
-	const location = getLocationStore();
 	const store = getForecastStore();
 	const settings = getSettingsStore();
 	const lang = $derived(settings.language);
@@ -43,10 +40,10 @@
 	);
 	const hourStartIdx = $derived(rawHourStartIdx >= 0 ? rawHourStartIdx : 0);
 
-	const hourRows = $derived(payload ? payload.hourly.slice(hourStartIdx, hourStartIdx + 48) : []);
-	const dailyRows = $derived(payload ? payload.daily.slice(0, 10) : []);
+	const hourRows = $derived(payload && rawHourStartIdx >= 0 ? payload.hourly.slice(hourStartIdx, hourStartIdx + 48) : []);
+	const dailyRows = $derived(payload && nowIso && rawHourStartIdx >= 0 ? payload.daily.filter(d => d.date >= nowIso.slice(0, 10)).slice(0, 10) : []);
 	const isCurrentHour = $derived(
-		!!(payload && nowIso && payload.hourly[hourStartIdx]?.time.slice(0, 13) === nowIso.slice(0, 13))
+		!!(payload && nowIso && payload.current.time.slice(0, 13) === nowIso.slice(0, 13) && payload.hourly[hourStartIdx]?.time.slice(0, 13) === nowIso.slice(0, 13))
 	);
 
 	const dayByDate = $derived(
@@ -69,16 +66,11 @@
 	}
 
 	function hourPrecip(h: HourForecast): string | null {
-		return h.precipitationProbability != null && h.precipitationProbability >= 10
+		return h.precipitationProbability != null
 			? `${h.precipitationProbability}%`
 			: null;
 	}
 </script>
-
-<svelte:head>
-	<title>{t('forecast.title', lang)} — {location.current.name} | {t('app.title', lang)}</title>
-	<meta name="description" content={t('forecast.description', lang)} />
-</svelte:head>
 
 {#if !payload && (status === 'idle' || status === 'loading')}
 	<div class="forecast" aria-busy="true">
@@ -114,12 +106,12 @@
 	</div>
 {:else if payload}
 	<div class="forecast">
-		{#if status === 'error' || status === 'offline'}
+		{#if hourRows.length && (status === 'error' || status === 'offline')}
 			<div class="banner" role="status">
 				<span>
 					{status === 'error'
-						? t('home.staleFailedShown', lang, { time: formatTimeShort(payload.current.time) })
-						: t('home.staleOfflineShown', lang, { time: formatTimeShort(payload.current.time) })}
+						? t('home.staleFailedShown', lang, { time: formatStaleTime(payload.current.time, nowIso, lang) })
+						: t('home.staleOfflineShown', lang, { time: formatStaleTime(payload.current.time, nowIso, lang) })}
 				</span>
 				<button class="retry-btn" type="button" onclick={() => store.refresh()}>{t('home.retry', lang)}</button>
 			</div>
@@ -127,94 +119,109 @@
 
 		<h1 class="sr-only">{t('forecast.title', lang)}</h1>
 
-		<h2 class="section-title">{t('forecast.hourlyTitle', lang)}</h2>
-		<div class="card hourly">
-			<div class="hour-header" aria-hidden="true">
-				<span class="col-time">{t('forecast.time', lang)}</span>
-				<span class="col-icon">{t('forecast.weather', lang)}</span>
-				<span class="col-temp">{t('forecast.temp', lang)}</span>
-				<span class="col-precip">{t('forecast.precip', lang)}</span>
-				<span class="col-wind">{t('forecast.wind', lang)}</span>
-			</div>
-			{#each hourRows as h, i}
-				{@const v = getWeatherVisual(h.weatherCode, lang)}
-				{@const p = hourPrecip(h)}
-				{@const showDayHeader = i === 0 || h.time.slice(0, 10) !== hourRows[i - 1]?.time.slice(0, 10)}
-				{#if showDayHeader}
-					<div class="day-divider" role="heading" aria-level="3">
-						<span>{formatDayHeader(h.time.slice(0, 10), nowIso, lang)}</span>
-					</div>
-				{/if}
-				<div class="hour-row" class:current={isCurrentHour && i === 0}>
-					<span class="hour-time">{isCurrentHour && i === 0 ? t('home.now', lang) : formatHour(h.time)}</span>
-					<div class="hour-icon">
-						<WeatherIcon name={iconName(v, dayNightFor(h.time))} size={32} />
-						<span class="sr-only">{v.shortLabel}</span>
-					</div>
-					<span class="hour-temp">{formatTemp(h.temperature)}</span>
-					<span class="hour-precip" class:empty={p === null} title={p ? t('forecast.precipProbabilityTitle', lang, { prob: p }) : t('forecast.noPrecipitation', lang)}>
-						{#if p}
-							{p}<span class="sr-only"> {t('home.precipProbability', lang)}</span>
-						{:else}
-							<span class="sr-only">{t('forecast.noPrecipitation', lang)}</span>
-							<span aria-hidden="true">–</span>
-						{/if}
-					</span>
-					<span class="hour-wind">{formatWindSpeed(h.windSpeed, lang)}</span>
+		{#if hourRows.length}
+			<a class="jump" href="#daily">{t('home.forecast10Days', lang)}</a>
+			<h2 class="section-title">{t('forecast.hourlyTitle', lang)}</h2>
+			<div class="card hourly">
+				<div class="hour-header" aria-hidden="true">
+					<span class="col-time">{t('forecast.time', lang)}</span>
+					<span class="col-icon" title={t('forecast.weather', lang)}></span>
+					<span class="col-temp">{settings.tempUnit === 'fahrenheit' ? '°F' : '°C'}</span>
+					<span class="col-precip">{t('forecast.precip', lang)}</span>
+					<span class="col-wind">{t('forecast.wind', lang)}</span>
 				</div>
-			{/each}
-		</div>
-
-		<h2 class="section-title">{t('forecast.dailyTitle', lang)}</h2>
-		<div class="card daily">
-			<div class="daily-header" aria-hidden="true">
-				<span class="col-day">{t('forecast.day', lang)}</span>
-				<span class="col-icon">{t('forecast.weather', lang)}</span>
-				<span class="col-precip">{t('forecast.precip', lang)}</span>
-				<span class="col-temps">{t('forecast.minMax', lang)}</span>
-			</div>
-			{#each dailyRows as d}
-				{@const dv = getWeatherVisual(d.weatherCode, lang)}
-				{@const today = !!nowIso && isToday(d.date, nowIso)}
-				{@const hasProb = d.precipitationProbabilityMax != null && d.precipitationProbabilityMax >= 10}
-				{@const hasMm = d.precipitationSum > 0}
-				<div class="day-row">
-					<span class="day-label" class:today title={today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}>
-						{today ? `${t('home.today', lang)}, ${formatDateShort(d.date, lang)}` : formatDayAndDate(d.date, lang)}
-					</span>
-					<div class="day-icon">
-						<WeatherIcon name={iconName(dv, dayIsDay(d))} size={32} />
-						<span class="sr-only">{dv.shortLabel}</span>
-					</div>
-					<div class="day-precip">
-						{#if hasProb || hasMm}
-							<div class="day-precip-box">
-								{#if hasProb}
-									<span class="precip-prob">{d.precipitationProbabilityMax}%<span class="sr-only"> {t('home.precipProbability', lang)}</span></span>
-								{/if}
-								{#if hasMm}
-									<span class="precip-mm">{formatPrecipMm(d.precipitationSum, lang)}</span>
-								{/if}
-							</div>
-						{:else}
-							<span class="day-precip-empty" title={t('forecast.noPrecipitation', lang)}>
-								<span class="sr-only">{t('forecast.noPrecipitation', lang)}</span>
+				{#each hourRows as h, i}
+					{@const shown = isCurrentHour && i === 0 ? payload.current : h}
+					{@const v = getWeatherVisual(shown.weatherCode, lang)}
+					{@const p = isCurrentHour && i === 0 ? null : hourPrecip(h)}
+					{@const showDayHeader = i === 0 || h.time.slice(0, 10) !== hourRows[i - 1]?.time.slice(0, 10)}
+					{#if showDayHeader}
+						<div class="day-divider" role="heading" aria-level="3">
+							<span>{formatDayHeader(h.time.slice(0, 10), nowIso, lang)}</span>
+						</div>
+					{/if}
+					<div class="hour-row" class:current={isCurrentHour && i === 0}>
+						<span class="hour-time">{isCurrentHour && i === 0 ? t('home.now', lang) : formatHour(h.time)}</span>
+						<div class="hour-icon">
+							<WeatherIcon name={iconName(v, dayNightFor(h.time))} size={32} />
+							<span class="sr-only">{v.shortLabel}</span>
+						</div>
+						<span class="hour-temp">{formatTemp(shown.temperature)}</span>
+						<span class="hour-precip" class:empty={p === null} title={p ? t('forecast.precipProbabilityTitle', lang, { prob: p }) : (lang === 'ru' ? 'Нет данных' : 'No data')}>
+							{#if p}
+								{p}<span class="sr-only"> {t('home.precipProbability', lang)}</span>
+							{:else}
+								<span class="sr-only">{lang === 'ru' ? 'Нет данных' : 'No data'}</span>
 								<span aria-hidden="true">–</span>
-							</span>
-						{/if}
+							{/if}
+						</span>
+						<span class="hour-wind">{formatWindSpeed(shown.windSpeed, lang)}</span>
 					</div>
-					<div class="day-temps">
-						<span class="day-low" title={t('forecast.nightMin', lang)}>{formatTemp(d.temperatureMin)}</span>
-						<span class="day-sep" aria-hidden="true">/</span>
-						<span class="day-high" title={t('forecast.dayMax', lang)}>{formatTemp(d.temperatureMax)}</span>
-					</div>
+				{/each}
+			</div>
+
+			<h2 class="section-title" id="daily">{t('forecast.dailyTitle', lang)}</h2>
+			<div class="card daily">
+				<div class="daily-header" aria-hidden="true">
+					<span class="col-day">{t('forecast.day', lang)}</span>
+					<span class="col-icon" title={t('forecast.weather', lang)}></span>
+					<span class="col-precip">{t('forecast.precip', lang)}</span>
+					<span class="col-temps">{t('forecast.minMax', lang)}</span>
 				</div>
-			{/each}
-		</div>
+				{#each dailyRows as d}
+					{@const dv = getWeatherVisual(d.weatherCode, lang)}
+					{@const today = !!nowIso && isToday(d.date, nowIso)}
+					{@const hasProb = d.precipitationProbabilityMax != null}
+					{@const hasMm = d.precipitationSum > 0}
+					<div class="day-row">
+						<span class="day-label" class:today title={today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}>
+							{today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}
+						</span>
+						<div class="day-icon">
+							<WeatherIcon name={iconName(dv, dayIsDay(d))} size={32} />
+							<span class="sr-only">{dv.shortLabel}</span>
+						</div>
+						<div class="day-precip">
+							{#if hasProb || hasMm}
+								<div class="day-precip-box">
+									{#if hasProb}
+										<span class="precip-prob">{d.precipitationProbabilityMax}%<span class="sr-only"> {t('home.precipProbability', lang)}</span></span>
+									{/if}
+									{#if hasMm}
+										<span class="precip-mm">{formatPrecipMm(d.precipitationSum, lang)}</span>
+									{/if}
+								</div>
+							{:else}
+								<span class="day-precip-empty" title={lang === 'ru' ? 'Нет данных' : 'No data'}>
+									<span class="sr-only">{lang === 'ru' ? 'Нет данных' : 'No data'}</span>
+									<span aria-hidden="true">–</span>
+								</span>
+							{/if}
+						</div>
+						<div class="day-temps">
+							<span class="day-high" title={t('forecast.dayMax', lang)}>{formatTemp(d.temperatureMax)}</span>
+							<span class="day-sep" aria-hidden="true">/</span>
+							<span class="day-low" title={t('forecast.nightMin', lang)}>{formatTemp(d.temperatureMin)}</span>
+						</div>
+					</div>
+				{/each}
+			</div>
+		{:else}
+			<div class="card state" role="status">
+				<div class="state-title">{t('forecast.expired', lang)}</div>
+				<p class="state-text">{t(status === 'offline' ? 'home.staleOfflineShown' : 'home.staleShown',
+					lang, { time: formatStaleTime(payload.current.time, nowIso, lang) })}</p>
+				<div>{formatTemp(payload.current.temperature)}{settings.tempUnit === 'fahrenheit' ? 'F' : 'C'} · {getWeatherVisual(payload.current.weatherCode, lang).label}</div>
+				<button class="retry-btn" type="button" disabled={store.refreshing} onclick={() => store.refresh()}>{t('header.refresh', lang)}</button>
+			</div>
+		{/if}
 	</div>
 {/if}
 
 <style>
+	.jump { display: flex; align-items: center; min-height: 44px; color: var(--accent-strong); }
+	#daily { scroll-margin-top: 70px; }
+	#daily { scroll-margin-top: 64px; }
 	.forecast {
 		display: grid;
 		gap: var(--space-4);
@@ -323,7 +330,7 @@
 		padding: 0 var(--space-4);
 		border: none;
 		border-radius: var(--radius-control);
-		background: var(--accent);
+		background: #2563eb;
 		color: #fff;
 		font-size: 14px;
 		font-weight: 600;
@@ -349,7 +356,7 @@
 
 	.hour-header {
 		display: grid;
-		grid-template-columns: 56px 44px 44px 52px 1fr;
+		grid-template-columns: minmax(48px, 1fr) 36px 40px 50px minmax(64px, 1fr);
 		align-items: center;
 		gap: var(--space-2);
 		padding: var(--space-2) 0;
@@ -391,7 +398,7 @@
 
 	.hour-row {
 		display: grid;
-		grid-template-columns: 56px 44px 44px 52px 1fr;
+		grid-template-columns: minmax(48px, 1fr) 36px 40px 50px minmax(64px, 1fr);
 		align-items: center;
 		gap: var(--space-2);
 		min-height: 44px;
@@ -454,7 +461,7 @@
 
 	.daily-header {
 		display: grid;
-		grid-template-columns: 96px 36px 1fr 76px;
+		grid-template-columns: minmax(73px, 1fr) 36px minmax(45px, 1fr) minmax(76px, auto);
 		align-items: center;
 		gap: var(--space-2);
 		padding: var(--space-2) 0;
@@ -480,7 +487,7 @@
 
 	.day-row {
 		display: grid;
-		grid-template-columns: 96px 36px 1fr 76px;
+		grid-template-columns: minmax(73px, 1fr) 36px minmax(45px, 1fr) minmax(76px, auto);
 		align-items: center;
 		gap: var(--space-2);
 		min-height: 48px;
@@ -564,5 +571,12 @@
 	.day-high {
 		color: var(--text-primary);
 		font-weight: 600;
+	}
+	@media (max-width: 420px) {
+		.hourly, .daily { padding-inline: 8px; }
+		.hour-row, .hour-header, .day-row, .daily-header { column-gap: 2px; }
+		.col-icon { visibility: hidden; overflow: hidden; }
+		.hour-row.current { margin-inline: -8px; padding-inline: 8px; }
+		.hour-wind, .day-temps { font-size: 13px; white-space: nowrap; }
 	}
 </style>

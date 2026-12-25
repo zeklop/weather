@@ -18,7 +18,7 @@ export type MoonInfo = {
 	isSouthern: boolean;
 };
 
-export type SunArcStatus = 'day' | 'before_sunrise' | 'after_sunset' | 'polar_day' | 'polar_night';
+export type SunArcStatus = 'unknown' | 'day' | 'before_sunrise' | 'after_sunset' | 'polar_day' | 'polar_night';
 
 export type SunArcInfo = {
 	status: SunArcStatus;
@@ -115,13 +115,13 @@ const NORTH_WINTER_MONTHS = new Set([10, 11, 0, 1]); // Nov–Feb
  * Uses latitude + month heuristic: above Arctic/Antarctic circle in local winter → polar_night.
  */
 function inferPolarStatus(nowWallIso: string, latitude?: number): SunArcStatus {
-	if (latitude == null) return 'polar_day'; // no latitude → safe fallback
+	if (latitude == null) return 'unknown';
 	const isArctic = Math.abs(latitude) > 63; // slightly below 66.5° to cover subpolar twilight gaps
-	if (!isArctic) return 'polar_day';
+	if (!isArctic) return 'unknown';
 
 	// Extract month from wall-time ISO string (YYYY-MM-DDT...)
 	const month = Number.parseInt(nowWallIso.slice(5, 7), 10) - 1; // 0-indexed
-	if (Number.isNaN(month)) return 'polar_day';
+	if (Number.isNaN(month)) return 'unknown';
 
 	const isNorthernWinter = NORTH_WINTER_MONTHS.has(month);
 	const inNorth = latitude > 0;
@@ -141,7 +141,8 @@ export function getSunArcInfo(
 	sunriseIso: string | null,
 	sunsetIso: string | null,
 	nowWallIso: string,
-	latitude?: number
+	latitude?: number,
+	nextSunriseIso?: string | null
 ): SunArcInfo {
 	const nowMinutes = parseWallMinutes(nowWallIso) ?? 0;
 	const sunriseMinutes = parseWallMinutes(sunriseIso);
@@ -159,7 +160,7 @@ export function getSunArcInfo(
 			daylightMinutes: null,
 			minutesToSunset: null,
 			minutesToSunrise: null,
-			sunX: status === 'polar_day' ? 50 : 50,
+			sunX: 50,
 			sunY: status === 'polar_day' ? 20 : 80
 		};
 	}
@@ -175,10 +176,11 @@ export function getSunArcInfo(
 	let minutesToSunset: number | null = null;
 	let minutesToSunrise: number | null = null;
 
-	if (nowMinutes >= sunriseMinutes && nowMinutes <= sunsetMinutes) {
+	const elapsed = (nowMinutes - sunriseMinutes + 1440) % 1440;
+	if (elapsed <= daylightMinutes) {
 		status = 'day';
-		progress = daylightMinutes > 0 ? (nowMinutes - sunriseMinutes) / daylightMinutes : 0.5;
-		minutesToSunset = sunsetMinutes - nowMinutes;
+		progress = daylightMinutes > 0 ? elapsed / daylightMinutes : 0.5;
+		minutesToSunset = daylightMinutes - elapsed;
 	} else if (nowMinutes < sunriseMinutes) {
 		status = 'before_sunrise';
 		progress = 0;
@@ -186,7 +188,7 @@ export function getSunArcInfo(
 	} else {
 		status = 'after_sunset';
 		progress = 1;
-		minutesToSunrise = 1440 - nowMinutes + sunriseMinutes;
+		minutesToSunrise = 1440 - nowMinutes + (parseWallMinutes(nextSunriseIso) ?? sunriseMinutes);
 	}
 
 	// Calculate (x, y) on a symmetrical parabolic/semicircle arc:

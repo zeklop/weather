@@ -1,17 +1,17 @@
 import type { SubscriptionRecord, SubscriptionAlertFlags, WeatherAlertMessage } from '../types';
 
 /**
- * Checks if current wall-clock time in subscriber's timezone is during quiet hours (22:00 to 08:00).
+ * Checks if current wall-clock time in subscriber's timezone is during quiet hours (23:00 to 07:00).
  */
 export function isQuietHours(timezone: string, nowTimestamp = Date.now()): boolean {
 	try {
 		const formatter = new Intl.DateTimeFormat('en-US', {
 			timeZone: timezone,
 			hour: 'numeric',
-			hour12: false
+			hourCycle: 'h23'
 		});
 		const hour = parseInt(formatter.format(new Date(nowTimestamp)), 10);
-		return hour >= 22 || hour < 8;
+		return hour >= 23 || hour < 7;
 	} catch {
 		return false;
 	}
@@ -25,8 +25,8 @@ export function shouldSendAlertToSubscriber(
 	alert: WeatherAlertMessage,
 	nowTimestamp = Date.now()
 ): { send: boolean; reason?: string } {
-	// 1. App Active Suppression: If user was active within last 15 minutes, in-app alert was shown
-	if (sub.last_seen_at && nowTimestamp - sub.last_seen_at < 15 * 60 * 1000) {
+	// Recent sync does not prove a warning was seen. Only suppress informational reminders.
+	if (alert.severity === 'info' && sub.last_seen_at && nowTimestamp - sub.last_seen_at < 15 * 60 * 1000) {
 		return { send: false, reason: 'app_recently_active' };
 	}
 

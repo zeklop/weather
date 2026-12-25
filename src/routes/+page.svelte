@@ -29,10 +29,9 @@
 		isToday
 	} from '$lib/weather/format';
 	import {
-		formatPrecipitationPhrase,
 		getHourStartIdx,
 		getWallNow,
-		wallMinutesBetween
+		precipitationWindow
 	} from '$lib/weather/now';
 	import { formatPressure, formatTemp, formatWindSpeed } from '$lib/weather/units';
 	import { formatWindDirection } from '$lib/weather/direction';
@@ -122,11 +121,11 @@
 			if (ptr.state === 'ready') {
 				ptr = reducePtrState(ptr, { type: 'TOUCH_END' });
 				try {
-					await store.refresh();
-					ptr = reducePtrState(ptr, { type: 'REFRESH_SUCCESS' });
+					const refreshed = await store.refresh();
+					ptr = reducePtrState(ptr, { type: refreshed ? 'REFRESH_SUCCESS' : 'REFRESH_ERROR' });
 					setTimeout(() => {
 						ptr = reducePtrState(ptr, { type: 'RESET' });
-					}, 400);
+					}, refreshed ? 400 : 1200);
 				} catch {
 					ptr = reducePtrState(ptr, { type: 'REFRESH_ERROR' });
 					setTimeout(() => {
@@ -138,17 +137,21 @@
 			}
 		}
 
+		function cancelPull() {
+			if (ptr.state !== 'loading') ptr = createInitialPtrState();
+		}
+
 		window.addEventListener('touchstart', handleTouchStart, { passive: true });
 		window.addEventListener('touchmove', handleTouchMove, { passive: false });
 		window.addEventListener('touchend', handleTouchEnd, { passive: true });
-		window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+		window.addEventListener('touchcancel', cancelPull, { passive: true });
 
 		return () => {
 			clearInterval(ticker);
 			window.removeEventListener('touchstart', handleTouchStart);
 			window.removeEventListener('touchmove', handleTouchMove);
 			window.removeEventListener('touchend', handleTouchEnd);
-			window.removeEventListener('touchcancel', handleTouchEnd);
+			window.removeEventListener('touchcancel', cancelPull);
 		};
 	});
 
@@ -160,21 +163,22 @@
 	const hourStartIdx = $derived(rawHourStartIdx >= 0 ? rawHourStartIdx : 0);
 	const isExpired = $derived(rawHourStartIdx === -1);
 
-	const railHours = $derived(payload ? payload.hourly.slice(hourStartIdx, hourStartIdx + 24) : []);
+	const railHours = $derived(payload && !isExpired ? payload.hourly.slice(hourStartIdx, hourStartIdx + 24) : []);
 	const isCurrentHour = $derived(
-		!!(payload && nowIso && payload.hourly[hourStartIdx]?.time.slice(0, 13) === nowIso.slice(0, 13))
+		!!(payload && nowIso && payload.current.time.slice(0, 13) === nowIso.slice(0, 13) && payload.hourly[hourStartIdx]?.time.slice(0, 13) === nowIso.slice(0, 13))
 	);
-	const currentProb = $derived(payload ? (payload.hourly[hourStartIdx]?.precipitationProbability ?? null) : null);
-	const hasPrecipData = $derived(hasMeaningfulPrecipitation(railHours));
+	const chartHours = $derived(payload && !isExpired ? payload.hourly.slice(hourStartIdx + 1, hourStartIdx + 25) : []);
+	const hasPrecipData = $derived(hasMeaningfulPrecipitation(chartHours));
 
-	const todayDay = $derived(payload && nowIso
-		? (payload.daily.find((d) => isToday(d.date, nowIso)) ?? payload.daily[0])
+	const todayDay = $derived(payload && nowIso && !isExpired
+		? payload.daily.find((d) => isToday(d.date, nowIso))
 		: null);
 	const dayByDate = $derived(payload ? new Map(payload.daily.map((d) => [d.date, d])) : new Map<string, DayForecast>());
 	const previewDays = $derived.by(() => {
 		if (!payload) return [];
 		const todayIdx = nowIso ? payload.daily.findIndex((d) => isToday(d.date, nowIso)) : -1;
-		const start = todayIdx >= 0 ? todayIdx + 1 : 1;
+		if (todayIdx < 0 || isExpired) return [];
+		const start = todayIdx + 1;
 		return payload.daily.slice(start, start + 7);
 	});
 
@@ -188,17 +192,20 @@
 		if (win.length === 0) return null;
 		const hasData = win.some((h) => h.precipitationProbability != null || h.precipitation > 0);
 		if (!hasData) return null;
-		if (payload.current.precipitation > 0) {
+		if (isCurrentHour && payload.current.precipitation > 0) {
 			const visual = getWeatherVisual(payload.current.weatherCode, lang);
-			const label = payload.current.weatherCode < 51 ? (lang === 'ru' ? 'Дождь' : 'Rain') : visual.shortLabel;
-			return formatPrecipitationPhrase(label, null, true, lang);
+			const label = payload.current.weatherCode < 51 ? (lang === 'ru' ? 'осадки' : 'precipitation') : visual.shortLabel;
+			return (lang === 'ru' ? 'Сейчас — ' : 'Now — ') + label.toLocaleLowerCase(lang);
 		}
-		const soon = win.find((h) => (h.precipitationProbability ?? 0) >= 50 || h.precipitation > 0);
-		if (!soon) return t('home.noPrecipitation', lang);
-		const minutes = wallMinutesBetween(nowIso, soon.time);
-		const visual = getWeatherVisual(soon.weatherCode, lang);
-		const label = soon.weatherCode < 51 ? (lang === 'ru' ? 'Дождь' : 'Rain') : visual.shortLabel;
-		return formatPrecipitationPhrase(label, minutes, false, lang);
+		const soon = win.find((h) => (h.precipitationProbability ?? 0) >= 50 || h.precipitation > 0 ||
+			(h.precipitationProbability == null && h.weatherCode >= 51));
+		if (!soon) {
+			const probability = Math.max(...win.map(h => h.precipitationProbability ?? 0));
+			return probability > 0
+				? (lang === 'ru' ? 'Вероятность осадков до ' : 'Chance of precipitation up to ') + probability + '%'
+				: t('home.noPrecipitation', lang);
+		}
+		return precipitationWindow(soon, lang);
 	});
 
 	function iconName(visual: WeatherVisual, day: boolean): string {
@@ -209,6 +216,8 @@
 	let airQualityData = $state<AirQualityData | null>(null);
 	$effect(() => {
 		const loc = location.current;
+		airQualityData = null;
+		if (!store.payload || isExpired || (!settings.visibleSections.airQuality && !settings.visibleSections.metrics)) return;
 		const controller = new AbortController();
 		getDetailedAirQuality(loc.latitude, loc.longitude, controller.signal).then((value) => {
 			if (!controller.signal.aborted) airQualityData = value;
@@ -220,6 +229,8 @@
 	let marineData = $state<MarineData | null>(null);
 	$effect(() => {
 		const loc = location.current;
+		marineData = null;
+		if (!store.payload || isExpired || !settings.visibleSections.marine) return;
 		const controller = new AbortController();
 		getMarineData(loc.latitude, loc.longitude, controller.signal).then((value) => {
 			if (!controller.signal.aborted) marineData = value;
@@ -247,8 +258,8 @@
 	});
 
 	const selectedHour = $derived(
-		selectedHourTime && payload
-			? (payload.hourly.find((h) => h.time === selectedHourTime) ?? null)
+		selectedHourTime && payload && !isExpired
+			? (railHours.find((h, i) => h.time === selectedHourTime && (i > 0 || !isCurrentHour)) ?? null)
 			: null
 	);
 
@@ -264,11 +275,9 @@
 	}
 	function handleCellSelect(hTime: string, isCurrent: boolean, e: MouseEvent) {
 		const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-		if (dist > 10) return; // ignore horizontal swipe gesture
-		if (selectedHourTime === hTime) {
+		if (e.detail !== 0 && dist > 10) return; // ignore horizontal swipe gesture
+		if (isCurrent || selectedHourTime === hTime) {
 			selectedHourTime = null;
-		} else if (isCurrent && selectedHourTime === null) {
-			// already showing now
 		} else {
 			selectedHourTime = hTime;
 		}
@@ -328,9 +337,9 @@
 	<div class="home">
 		<PullToRefresh state={ptr.state} distance={ptr.distance} {lang} />
 
-		{#if isExpired}
+		{#if isExpired || !isCurrentHour}
 			<div class="banner" role="status">
-				<span>{t('home.staleBanner', lang)}</span>
+				<span>{t(status === 'offline' ? 'home.staleOfflineShown' : 'home.staleShown', lang, { time: formatStaleTime(payload.current.time, nowIso, lang) })}</span>
 				<button class="retry-btn" type="button" onclick={() => store.refresh()}>{t('home.update', lang)}</button>
 			</div>
 		{:else if status === 'error' || status === 'offline'}
@@ -344,7 +353,7 @@
 			</div>
 		{/if}
 
-		<h1 class="sr-only">{t('home.weatherNowSr', lang)}</h1>
+		<h1 class="sr-only">{isCurrentHour ? t('home.weatherNowSr', lang) : t('forecast.title', lang)}</h1>
 
 		{#each settings.sectionOrder as secId (secId)}
 			{#if settings.visibleSections[secId] !== false}
@@ -370,13 +379,12 @@
 
 						<div class="hero-main">
 							<div class="hero-left">
-								<div class="hero-temp">{formatTemp(activeTemp)}</div>
+								<div class="hero-temp" class:triple={formatTemp(activeTemp).length > 4}>{formatTemp(activeTemp)}<span class="hero-unit">{settings.tempUnit === 'fahrenheit' ? 'F' : 'C'}</span></div>
 								<div class="hero-label">{activeVisual.label}</div>
 								<div class="hero-feels">{t('home.feelsLike', lang, { temp: formatTemp(activeApparent) })}</div>
 							</div>
 							<div class="hero-icon">
 								<WeatherIcon name={iconName(activeVisual, activeDayNight)} size={108} />
-								<span class="sr-only">{activeVisual.label}</span>
 							</div>
 						</div>
 						<div class="hero-secondary">
@@ -389,7 +397,7 @@
 						</div>
 					</div>
 				{:else if secId === 'alerts'}
-					{#if activeAlert}
+					{#if activeAlert && !isExpired && (activeAlert.type !== 'precipitation' || !settings.visibleSections.precipHeuristic || !precipCard)}
 						<WeatherAlertCard
 							alert={activeAlert}
 							ondismiss={() => alertsStore.dismissAlert(activeAlert.id)}
@@ -420,8 +428,9 @@
 							</div>
 						{/if}
 					{/if}
-				{:else if secId === 'metrics'}
+				{:else if secId === 'metrics' && !isExpired}
 					<div class="card metrics" role="group" aria-label={t('home.metricsTitle', lang)}>
+						{#if activeHour}<strong class="metric-heading">{t('home.weatherNowSr', lang)}</strong>{/if}
 						<div class="metric">
 							<span class="metric-label">{t('home.uvIndex', lang)}</span>
 							<span class="metric-value">{uvToday != null ? Math.round(uvToday) : '—'}</span>
@@ -448,7 +457,7 @@
 								{#each railHours as h, i}
 									{@const current = isCurrentHour && i === 0}
 									{@const v = current ? heroVisual : getWeatherVisual(h.weatherCode, lang)}
-									{@const prob = current ? currentProb : h.precipitationProbability}
+									{@const prob = current ? null : h.precipitationProbability}
 									{@const day = current ? dayNightFor(payload.current.time) : dayNightFor(h.time)}
 									{@const isNewDay = i > 0 && h.time.slice(0, 10) !== railHours[i - 1].time.slice(0, 10)}
 									{#if isNewDay}
@@ -461,14 +470,20 @@
 										class="rail-cell"
 										class:current={current && !selectedHourTime}
 										class:selected={selectedHourTime === h.time}
-										aria-pressed={selectedHourTime === h.time}
+										aria-pressed={current ? !selectedHourTime : selectedHourTime === h.time}
+										onkeydown={(e) => {
+											if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+											e.preventDefault();
+											const buttons = e.currentTarget.parentElement?.querySelectorAll('button');
+											buttons?.[i + (e.key === 'ArrowLeft' ? -1 : 1)]?.focus();
+										}}
 										onpointerdown={onCellPointerDown}
 										onclick={(e) => handleCellSelect(h.time, current, e)}
 									>
 										<span class="cell-time">{current ? t('home.now', lang) : formatHour(h.time)}</span>
 										<WeatherIcon name={iconName(v, day)} size={36} />
 										<span class="sr-only">{v.label}</span>
-										<span class="cell-temp">{formatTemp(current && !selectedHourTime ? payload.current.temperature : h.temperature)}</span>
+										<span class="cell-temp">{formatTemp(current ? payload.current.temperature : h.temperature)}</span>
 										{#if prob != null && prob >= 10}
 											<span class="cell-precip">{prob}%<span class="sr-only"> {t('home.precipProbability', lang)}</span></span>
 										{/if}
@@ -479,15 +494,16 @@
 					{/if}
 				{:else if secId === 'precipChart'}
 					{#if !isExpired && railHours.length > 0 && hasPrecipData}
-						<PrecipitationChart hours={railHours} {lang} />
+						<PrecipitationChart hours={chartHours} {lang} />
 					{/if}
-				{:else if secId === 'airQuality'}
+				{:else if secId === 'airQuality' && !isExpired}
 					<AirQualityCard data={airQualityData} {lang} />
 				{:else if secId === 'astronomy'}
 					{#if todayDay}
 						<AstronomyCard
 							sunrise={todayDay.sunrise}
 							sunset={todayDay.sunset}
+							nextSunrise={payload.daily.find(d => d.date > todayDay.date)?.sunrise}
 							timezone={payload.timezone}
 							latitude={location.current.latitude}
 							{lang}
@@ -676,7 +692,7 @@
 		padding: 0 var(--space-4);
 		border: none;
 		border-radius: var(--radius-control);
-		background: var(--accent);
+		background: #2563eb;
 		color: #fff;
 		font-size: 14px;
 		font-weight: 600;
@@ -718,6 +734,7 @@
 	}
 
 	.scrubber-reset-btn {
+		min-height: 44px;
 		background: none;
 		border: none;
 		color: var(--accent-strong);
@@ -757,9 +774,17 @@
 			padding: var(--space-4) 0 var(--space-2);
 		}
 
+		.home:has(> .hero + .precip) {
+			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+			align-items: center;
+		}
+		.home:has(> .hero + .precip) > :global(*) { grid-column: 1 / -1; }
+		.home:has(> .hero + .precip) > .hero { grid-column: 1; }
+		.home:has(> .hero + .precip) > .precip { grid-column: 2; }
+
 		.hero-main {
 			justify-content: flex-start;
-			gap: var(--space-7);
+			gap: var(--space-3);
 		}
 	}
 
@@ -767,8 +792,13 @@
 		min-width: 0;
 	}
 
+	.hero-temp.triple { font-size: clamp(36px, 12vw, 60px); }
+	.hero-unit { font-size: 0.42em; vertical-align: top; line-height: 1.4; }
+	.metric-heading { grid-column: 1 / -1; font-size: 14px; }
+
 	.hero-temp {
-		font-size: 72px;
+		font-size: clamp(44px, 15vw, 72px);
+		white-space: nowrap;
 		font-weight: 600;
 		line-height: 1;
 		letter-spacing: -0.02em;
@@ -838,7 +868,7 @@
 	.precip-map-link {
 		font-size: 13px;
 		font-weight: 600;
-		color: var(--accent);
+		color: var(--accent-strong);
 	}
 
 	.precip-text {
@@ -1022,12 +1052,18 @@
 
 	.day-row {
 		display: grid;
-		grid-template-columns: 80px 32px 1fr auto auto;
+		grid-template-columns: minmax(50px, 80px) 32px minmax(36px, 1fr) auto auto;
 		align-items: center;
 		gap: var(--space-3);
 		min-height: 40px;
 		border-bottom: 1px solid var(--divider);
 		min-width: 0;
+	}
+
+	@media (max-width: 380px) {
+		.day-row { gap: 4px; }
+		.day-high, .day-low { font-size: 14px; }
+		.precip-header { flex-wrap: wrap; }
 	}
 
 	.day-row:last-of-type {

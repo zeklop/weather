@@ -48,6 +48,7 @@
 		if (!isOpen) return;
 		const previous = document.body.style.overflow;
 		document.body.style.overflow = 'hidden';
+		dialogEl?.querySelector<HTMLButtonElement>('.close-btn')?.focus();
 		return () => {
 			document.body.style.overflow = previous;
 		};

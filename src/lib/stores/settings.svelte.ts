@@ -1,3 +1,4 @@
+import { browserStorage } from './memoryStorage';
 import { DEFAULT_LANGUAGE, detectBrowserLanguage, type Language } from '../i18n';
 import {
 	configureUnits,
@@ -95,10 +96,6 @@ const DEFAULT_SETTINGS: SettingsData = {
 	sectionOrder: DEFAULT_SECTION_ORDER,
 	visibleSections: DEFAULT_VISIBLE_SECTIONS
 };
-
-function defaultStorage(): Storage | null {
-	return typeof localStorage !== 'undefined' ? localStorage : null;
-}
 
 function isTheme(value: unknown): value is Theme {
 	return value === 'system' || value === 'light' || value === 'dark';
@@ -246,7 +243,7 @@ export function readSettings(storage: Storage | null): SettingsData | null {
 	};
 }
 
-export function createSettingsStore(storage: Storage | null = defaultStorage()): SettingsStore {
+export function createSettingsStore(storage: Storage | null = browserStorage()): SettingsStore {
 	const persisted = readSettings(storage);
 	let theme = $state<Theme>(persisted?.theme ?? DEFAULT_SETTINGS.theme);
 	let language = $state<Language>(persisted?.language ?? detectBrowserLanguage());

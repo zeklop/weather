@@ -1,3 +1,4 @@
+import { browserStorage } from './memoryStorage';
 import { geoId } from '../api/geocoding';
 import { lookupCityByIp } from '../api/ipLocation';
 import { reverseGeocode } from '../api/reverseGeocode';
@@ -51,10 +52,6 @@ export type LocationStore = {
 	syncPermission(): Promise<void>;
 	resolveInitialByIp(lang?: Language): Promise<void>;
 };
-
-function defaultStorage(): Storage | null {
-	return typeof localStorage !== 'undefined' ? localStorage : null;
-}
 
 function isLocation(value: unknown): value is Location {
 	if (typeof value !== 'object' || value === null) return false;
@@ -143,12 +140,13 @@ function locationFromCoords(latitude: number, longitude: number): Location {
 }
 
 export function createLocationStore(
-	storage: Storage | null = defaultStorage(),
+	storage: Storage | null = browserStorage(),
 	fallbackLocation: Location = DEFAULT_LOCATION
 ): LocationStore {
 	let current = $state<Location>(readLocation(storage) ?? fallbackLocation);
 	let geoState = $state<GeoState>(readGeoState(storage) ?? 'idle');
 	let geoPending = $state(false);
+	let selection = 0;
 
 	function persist(key: string, value: string): void {
 		if (storage === null) return;
@@ -160,6 +158,7 @@ export function createLocationStore(
 	}
 
 	function setLocation(location: Location): void {
+		selection++;
 		current = location;
 		persist(STORAGE_KEY, JSON.stringify(location));
 	}
@@ -176,9 +175,11 @@ export function createLocationStore(
 			return;
 		}
 		geoPending = true;
+		const request = selection;
 		navigator.geolocation.getCurrentPosition(
 			(position) => {
 				geoPending = false;
+				if (selection !== request) return;
 				setGeoState('idle');
 				const located = locationFromCoords(
 					position.coords.latitude,
@@ -189,6 +190,7 @@ export function createLocationStore(
 			},
 			(error) => {
 				geoPending = false;
+				if (selection !== request) return;
 				// 1 = PERMISSION_DENIED, 2 = POSITION_UNAVAILABLE, 3 = TIMEOUT
 				setGeoState(error.code === 1 ? 'denied' : error.code === 2 ? 'unavailable' : 'error');
 			},

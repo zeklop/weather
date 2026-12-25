@@ -6,7 +6,7 @@
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { SECTIONS_METADATA } from '$lib/weather/sections';
 	import { t } from '$lib/i18n';
-	import { isPushSupported, pushClient } from '$lib/pwa/pushManager';
+	import { analyticsEnabled, alertPreferences, isPushSupported, pushClient } from '$lib/pwa/pushManager';
 
 	const INSTALL_HINT_KEY = 'weather:installHintSeen';
 
@@ -31,6 +31,17 @@
 		}
 	}
 
+	let analytics = $state(false);
+	let storageError = $state(false);
+	function toggleAnalytics() {
+		try {
+			localStorage.setItem('weather:analytics', analytics ? 'off' : 'on');
+			analytics = !analytics;
+			storageError = false;
+			if (!analytics) localStorage.removeItem('weather:install_id');
+		} catch { storageError = true; }
+	}
+
 	let pushEnabled = $state(false);
 	let pushPending = $state(false);
 	let pushErrorKey = $state<'enable' | 'disable' | null>(null);
@@ -41,11 +52,10 @@
 		pushErrorKey = null;
 		try {
 			if (!pushEnabled) {
-				const res = await pushClient.subscribe(location.current, lang, undefined, settings.windUnit);
+				const res = await pushClient.subscribe(location.current, lang, alertPreferences(settings), settings.windUnit);
 				if (res.success) {
 					pushEnabled = true;
 				} else {
-					console.warn('push subscribe failed:', res.error);
 					pushErrorKey = 'enable';
 				}
 			} else {
@@ -85,10 +95,11 @@
 
 	onMount(() => {
 		mounted = true;
+		analytics = analyticsEnabled();
 		void location.syncPermission();
 		if (isPushSupported() && pushClient.isConfigured) {
 			void pushClient.getExistingSubscription().then((sub) => {
-				pushEnabled = sub !== null;
+				if (!pushPending) pushEnabled = sub !== null && pushClient.confirmed;
 			});
 		}
 		// The hint only ever renders inside Settings, so «unless opened from
@@ -141,11 +152,6 @@
 	);
 </script>
 
-<svelte:head>
-	<title>{t('settings.title', lang)} | {t('app.title', lang)}</title>
-	<meta name="description" content={t('settings.description', lang)} />
-</svelte:head>
-
 <h1 class="sr-only">{t('settings.title', lang)}</h1>
 
 <div class="settings">
@@ -163,6 +169,7 @@
 				<button
 					class="theme-btn"
 					class:active={mounted && settings.theme === 'system'}
+					aria-pressed={mounted && settings.theme === 'system'}
 					type="button"
 					onclick={() => settings.setTheme('system')}
 				>
@@ -171,6 +178,7 @@
 				<button
 					class="theme-btn"
 					class:active={mounted && settings.theme === 'light'}
+					aria-pressed={mounted && settings.theme === 'light'}
 					type="button"
 					onclick={() => settings.setTheme('light')}
 				>
@@ -179,6 +187,7 @@
 				<button
 					class="theme-btn"
 					class:active={mounted && settings.theme === 'dark'}
+					aria-pressed={mounted && settings.theme === 'dark'}
 					type="button"
 					onclick={() => settings.setTheme('dark')}
 				>
@@ -192,6 +201,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.language === 'en'}
+					aria-pressed={mounted && settings.language === 'en'}
 					type="button"
 					onclick={() => settings.setLanguage('en')}
 				>
@@ -200,6 +210,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.language === 'ru'}
+					aria-pressed={mounted && settings.language === 'ru'}
 					type="button"
 					onclick={() => settings.setLanguage('ru')}
 				>
@@ -213,6 +224,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.tempUnit === 'celsius'}
+					aria-pressed={mounted && settings.tempUnit === 'celsius'}
 					type="button"
 					onclick={() => settings.setTempUnit('celsius')}
 				>
@@ -221,6 +233,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.tempUnit === 'fahrenheit'}
+					aria-pressed={mounted && settings.tempUnit === 'fahrenheit'}
 					type="button"
 					onclick={() => settings.setTempUnit('fahrenheit')}
 				>
@@ -234,6 +247,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.pressureUnit === 'mmhg'}
+					aria-pressed={mounted && settings.pressureUnit === 'mmhg'}
 					type="button"
 					onclick={() => settings.setPressureUnit('mmhg')}
 				>
@@ -242,6 +256,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.pressureUnit === 'inhg'}
+					aria-pressed={mounted && settings.pressureUnit === 'inhg'}
 					type="button"
 					onclick={() => settings.setPressureUnit('inhg')}
 				>
@@ -250,6 +265,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.pressureUnit === 'hpa'}
+					aria-pressed={mounted && settings.pressureUnit === 'hpa'}
 					type="button"
 					onclick={() => settings.setPressureUnit('hpa')}
 				>
@@ -263,6 +279,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.windUnit === 'ms'}
+					aria-pressed={mounted && settings.windUnit === 'ms'}
 					type="button"
 					onclick={() => settings.setWindUnit('ms')}
 				>
@@ -271,6 +288,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.windUnit === 'mph'}
+					aria-pressed={mounted && settings.windUnit === 'mph'}
 					type="button"
 					onclick={() => settings.setWindUnit('mph')}
 				>
@@ -284,6 +302,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.precipUnit === 'mm'}
+					aria-pressed={mounted && settings.precipUnit === 'mm'}
 					type="button"
 					onclick={() => settings.setPrecipUnit('mm')}
 				>
@@ -292,6 +311,7 @@
 				<button
 					class="lang-btn"
 					class:active={mounted && settings.precipUnit === 'in'}
+					aria-pressed={mounted && settings.precipUnit === 'in'}
 					type="button"
 					onclick={() => settings.setPrecipUnit('in')}
 				>
@@ -427,7 +447,7 @@
 			{/if}
 		{/if}
 
-		{#if mounted && settings.alertsEnabled}
+		{#if mounted && (settings.alertsEnabled || pushEnabled)}
 			<div class="row">
 				<span class="row-label">{t('settings.precipitationAlerts', lang)}</span>
 				<button
@@ -596,6 +616,20 @@
 		</div>
 	</div>
 
+	{#if mounted && pushClient.isConfigured}
+		<div class="card group">
+			<div class="row">
+				<span class="row-label">{t('settings.analytics', lang)}</span>
+				<button class="toggle-switch" class:active={analytics} type="button" role="switch"
+					aria-checked={analytics} aria-label={t('settings.analytics', lang)} onclick={toggleAnalytics}>
+					<span class="toggle-thumb"></span>
+				</button>
+			</div>
+			<p class="group-desc">{t('settings.privacy', lang)}</p>
+			{#if storageError}<div role="alert">{t('settings.saveError', lang)}</div>{/if}
+		</div>
+	{/if}
+
 	<footer class="settings-footer">
 		<p class="footer-author">
 			{#if lang === 'ru'}
@@ -604,7 +638,6 @@
 				Created by <a class="footer-link" href="https://github.com/zeklop" target="_blank" rel="noopener noreferrer">Zeklop</a>
 			{/if}
 		</p>
-		<p class="footer-version">v{__BUILD_DATE__}</p>
 	</footer>
 </div>
 
@@ -669,6 +702,16 @@
 		gap: var(--space-1);
 	}
 
+	@media (max-width: 440px) {
+		.row:has(.theme-selector, .lang-selector) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--space-2);
+			padding-block: var(--space-3);
+		}
+		.row .theme-btn, .row .lang-btn { flex: 1; padding-inline: 3px; }
+	}
+
 	/* ---------- theme & language selector ---------- */
 	.theme-selector,
 	.lang-selector {
@@ -683,7 +726,8 @@
 
 	.theme-btn,
 	.lang-btn {
-		min-height: 32px;
+		min-height: 44px;
+		white-space: nowrap;
 		padding: 0 var(--space-3);
 		border: none;
 		border-radius: calc(var(--radius-control) - 2px);
@@ -699,7 +743,7 @@
 
 	.theme-btn.active,
 	.lang-btn.active {
-		background: var(--accent);
+		background: #2563eb;
 		color: #fff;
 		font-weight: 600;
 	}
@@ -921,8 +965,8 @@
 	}
 
 	.move-btn {
-		width: 32px;
-		height: 32px;
+		width: 44px;
+		height: 44px;
 		border-radius: 8px;
 		border: 1px solid var(--border);
 		background: var(--bg-primary);
@@ -1060,11 +1104,5 @@
 
 	.footer-link:hover {
 		text-decoration: underline;
-	}
-
-	.footer-version {
-		margin: 0;
-		font-size: 12px;
-		opacity: 0.8;
 	}
 </style>

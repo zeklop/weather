@@ -14,7 +14,8 @@ import type { LocationStore } from './location.svelte';
 export async function relocalizeStoredNames(
 	locationStore: LocationStore,
 	favoritesStore: FavoritesStore,
-	lang: Language
+	lang: Language,
+	signal?: AbortSignal
 ): Promise<void> {
 	const current = locationStore.current;
 	// Unique targets by stable key: the current city is often favorited too.
@@ -32,7 +33,7 @@ export async function relocalizeStoredNames(
 	await Promise.all(
 		[...targets.entries()].map(async ([key, coords]) => {
 			const resolved = await reverseGeocode(coords.latitude, coords.longitude, lang);
-			if (!resolved) return;
+			if (signal?.aborted || !resolved) return;
 			// The user may have switched city mid-flight — only rename what's shown.
 			if (locationStore.current.id === key && !isUnnamedLocation(locationStore.current)) {
 				locationStore.setLocation({ ...locationStore.current, ...resolved });

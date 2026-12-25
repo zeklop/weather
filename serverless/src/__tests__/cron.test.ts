@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { alertForSubscriber, buildForecastUrl } from '../routes/cron';
+import { alertForSubscriber, buildForecastUrl, currentHourIndex } from '../routes/cron';
 import type { WeatherAlertMessage } from '../types';
 
 const windAlert: WeatherAlertMessage = {
@@ -7,7 +7,7 @@ const windAlert: WeatherAlertMessage = {
 	type: 'severe_wind',
 	severity: 'warning',
 	title: 'Gale wind warning',
-	message: 'Wind gusts up to 22 m/s around 15:00',
+	message: 'Wind gusts up to 22 m/s by 15:00',
 	icon: 'wind',
 	gustMs: 22.4,
 	hourLabel: '15:00'
@@ -34,12 +34,12 @@ describe('buildForecastUrl', () => {
 describe('alertForSubscriber', () => {
 	it('renders mph for mph subscribers and keeps the hour label', () => {
 		const alert = alertForSubscriber(windAlert, 'en', 'mph');
-		expect(alert.message).toBe('Wind gusts up to 50 mph around 15:00');
+		expect(alert.message).toBe('Wind gusts up to 50 mph by 15:00');
 	});
 
 	it('renders localized mph in Russian', () => {
 		const alert = alertForSubscriber(windAlert, 'ru', 'mph');
-		expect(alert.message).toBe('Порывы ветра до 50 миль/ч около 15:00');
+		expect(alert.message).toBe('Порывы ветра до 50 миль/ч до 15:00');
 	});
 
 	it('passes the default m/s message through untouched', () => {
@@ -52,4 +52,12 @@ describe('alertForSubscriber', () => {
 		expect(alertForSubscriber(rain, 'en', 'mph')).toBe(rain);
 		expect(alertForSubscriber(rain, 'ru', 'unknown_unit')).toBe(rain);
 	});
+});
+
+it('never falls back to midnight on a missing hour or invalid zone', () => {
+	const now = Date.UTC(2026, 11, 26, 12, 45);
+	const hours = ['2026-12-26T00:00', '2026-12-26T15:00'];
+	expect(currentHourIndex(hours, 'UTC', now)).toBe(-1);
+	expect(currentHourIndex(hours, 'Invalid/Zone', now)).toBe(-1);
+	expect(currentHourIndex(hours, 'Europe/Moscow', now)).toBe(1);
 });

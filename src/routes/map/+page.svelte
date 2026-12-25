@@ -31,13 +31,16 @@
 
 	let playTimer: ReturnType<typeof setInterval> | null = null;
 	let destroyed = false;
+	let now = $state(Date.now());
+	let lastRequest = 0;
+	let ready = $state(false);
 
 	const activeFrame = $derived<RadarFrame | null>(
 		frames.length > 0 && frames[activeFrameIndex] ? frames[activeFrameIndex]! : null
 	);
 
 	const activeLabel = $derived<string>(
-		activeFrame ? formatRadarFrameLabel(activeFrame.time, Date.now(), lang) : ''
+		activeFrame ? formatRadarFrameLabel(activeFrame.time, now, lang) : ''
 	);
 
 	function updateMapRadar() {
@@ -95,6 +98,7 @@
 	}
 
 	function toggleLayer() {
+		pause();
 		layerType = layerType === 'radar' ? 'standard' : 'radar';
 		updateMapRadar();
 	}
@@ -117,15 +121,22 @@
 	}
 
 	async function loadRadarData() {
+		if (!ready || destroyed || (lastRequest && isRadarLoading)) return;
+		lastRequest = Date.now();
 		isRadarLoading = true;
 		radarError = false;
 		try {
 			const data = await fetchRainViewerData();
+			if (destroyed) return;
 			if (data.frames.length > 0) {
+				const selected = activeFrame?.time;
+				const followLatest = selected == null || activeFrameIndex === frames.findLastIndex(f => f.isPast);
 				frames = data.frames;
 				// Start on the latest past frame (fall back to the last frame)
 				const lastPastIdx = frames.findLastIndex((f) => f.isPast);
-				activeFrameIndex = lastPastIdx >= 0 ? lastPastIdx : frames.length - 1;
+				const previous = frames.findIndex(f => f.time === selected);
+				activeFrameIndex = !followLatest && previous >= 0
+					? previous : (lastPastIdx >= 0 ? lastPastIdx : frames.length - 1);
 				updateMapRadar();
 			} else {
 				radarError = true;
@@ -133,11 +144,33 @@
 		} catch {
 			radarError = true;
 		} finally {
+			if (radarError && !destroyed) {
+				pause();
+				if (activeFrame) updateRadarLayer(mapInstance, activeFrame.tileUrl, 0.75, false);
+				frames = [];
+			}
 			isRadarLoading = false;
 		}
 	}
 
-	onMount(async () => {
+	onMount(() => {
+		function tick() {
+			if (document.hidden) return pause();
+			now = Date.now();
+			if (now - lastRequest >= 5 * 60_000) void loadRadarData();
+		}
+		const timer = setInterval(tick, 60_000);
+		document.addEventListener('visibilitychange', tick);
+		void initMap();
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', tick);
+		};
+	});
+
+	async function initMap() {
+		isMapLoading = true;
+		radarError = false;
 		if (!mapContainer) return;
 
 		try {
@@ -164,7 +197,7 @@
 			// Add location pin marker with pulse styling
 			const markerEl = document.createElement('div');
 			markerEl.className = 'city-pin-marker';
-			markerEl.setAttribute('aria-label', isUnnamedLocation(location.current) ? 'My location' : location.current.name);
+			markerEl.setAttribute('aria-label', displayName);
 
 			const markerInner = document.createElement('div');
 			markerInner.className = 'pin-inner';
@@ -177,7 +210,9 @@
 			markerInstance = pinMarker;
 			mapInstance = map;
 
-			map.on('load', async () => {
+			map.once('load', async () => {
+				if (destroyed) return;
+				ready = true;
 				isMapLoading = false;
 				await loadRadarData();
 			});
@@ -186,7 +221,7 @@
 			isMapLoading = false;
 			radarError = true;
 		}
-	});
+	}
 
 	onDestroy(() => {
 		destroyed = true;
@@ -201,11 +236,6 @@
 		}
 	});
 </script>
-
-<svelte:head>
-	<title>{t('map.title', lang)} — {location.current.name} | {t('app.title', lang)}</title>
-	<meta name="description" content={t('map.description', lang)} />
-</svelte:head>
 
 <div class="map-view">
 	<!-- Top Bar Floating Overlay -->
@@ -352,11 +382,11 @@
 	</div>
 
 	<!-- Bottom Radar Timeline Player -->
-	<div class="map-player-card">
+	<div class="map-player-card" class:initializing={isMapLoading}>
 		{#if radarError}
 			<div class="player-error">
-				<span>{t('map.radarUnavailable', lang)}</span>
-				<button class="retry-btn" type="button" onclick={loadRadarData}>
+				<span>{t(ready ? 'map.radarUnavailable' : 'map.unavailable', lang)}</span>
+				<button class="retry-btn" type="button" onclick={() => ready ? loadRadarData() : initMap()}>
 					{t('home.retry', lang)}
 				</button>
 			</div>
@@ -395,7 +425,7 @@
 					<button
 						class="step-btn"
 						type="button"
-						aria-label="Previous step"
+						aria-label={t('map.previous', lang)}
 						onclick={prevFrame}
 						disabled={frames.length === 0}
 					>
@@ -416,7 +446,7 @@
 					<button
 						class="step-btn"
 						type="button"
-						aria-label="Next step"
+						aria-label={t('map.next', lang)}
 						onclick={nextFrame}
 						disabled={frames.length === 0}
 					>
@@ -452,7 +482,8 @@
 					min="0"
 					max={Math.max(0, frames.length - 1)}
 					value={activeFrameIndex}
-					aria-label="Radar timeline"
+					aria-valuetext={activeLabel}
+					aria-label={t('map.timeline', lang)}
 					disabled={frames.length === 0}
 					oninput={(e) => selectFrame(Number((e.currentTarget as HTMLInputElement).value))}
 				/>
@@ -466,7 +497,7 @@
 								class:nowcast={f.isNowcast}
 								type="button"
 								tabindex="-1"
-								aria-label={f.label || `Frame ${i + 1}`}
+								aria-label={formatRadarFrameLabel(f.time, now, lang)}
 								onclick={() => selectFrame(i)}
 							></button>
 						{/each}
@@ -631,8 +662,8 @@
 	}
 
 	.control-btn {
-		width: 42px;
-		height: 42px;
+		width: 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
 		border: none;
@@ -683,9 +714,12 @@
 	}
 
 	/* Bottom Player Card */
+	.map-player-card.initializing { display: none; }
+
 	.map-player-card {
 		position: absolute;
-		bottom: var(--space-3);
+		/* Keep the map attribution and its toggle accessible below the player. */
+		bottom: 36px;
 		left: var(--space-3);
 		right: var(--space-3);
 		background: rgba(255, 255, 255, 0.94);
@@ -750,8 +784,8 @@
 	}
 
 	.step-btn {
-		width: 32px;
-		height: 32px;
+		width: 44px;
+		height: 44px;
 		border-radius: 50%;
 		border: none;
 		background: var(--divider);

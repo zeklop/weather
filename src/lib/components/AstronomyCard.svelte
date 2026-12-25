@@ -15,12 +15,13 @@
 	interface Props {
 		sunrise: string | null;
 		sunset: string | null;
+		nextSunrise?: string | null;
 		timezone: string;
 		latitude: number;
 		lang: Language;
 	}
 
-	const { sunrise, sunset, timezone, latitude, lang }: Props = $props();
+	const { sunrise, sunset, nextSunrise, timezone, latitude, lang }: Props = $props();
 
 	let nowMs = $state(Date.now());
 
@@ -34,7 +35,7 @@
 
 	const nowWallIso = $derived(getWallNow(timezone, nowMs));
 	const moonInfo = $derived<MoonInfo>(getMoonInfo(nowMs, latitude));
-	const sunArc = $derived<SunArcInfo>(getSunArcInfo(sunrise, sunset, nowWallIso, latitude));
+	const sunArc = $derived<SunArcInfo>(getSunArcInfo(sunrise, sunset, nowWallIso, latitude, nextSunrise));
 
 	const sunriseFormatted = $derived(sunrise ? formatHour(sunrise) : '—');
 	const sunsetFormatted = $derived(sunset ? formatHour(sunset) : '—');
@@ -143,7 +144,7 @@
 					/>
 
 					<!-- Sun disc position on arc -->
-					{#if sunArc.status !== 'polar_day' && sunArc.status !== 'polar_night'}
+					{#if sunArc.status === 'day'}
 						<!-- Mapping sunX (10..90) to SVG coords (15..145), sunY (20..80) to (15..65) -->
 						{@const posX = 15 + (sunArc.sunX - 10) * (130 / 80)}
 						{@const posY = 15 + (sunArc.sunY - 20) * (50 / 60)}

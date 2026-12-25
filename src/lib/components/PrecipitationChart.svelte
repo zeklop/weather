@@ -23,16 +23,17 @@
 	const settings = getSettingsStore();
 	const lang = $derived(propLang ?? settings.language);
 
-	const width = 360;
+	let measured = $state(0);
+	const width = $derived(measured || 360);
 	const height = 165;
 	const padding = { top: 22, right: 16, bottom: 28, left: 34 };
 
 	const chartData = $derived(buildChartData(hours, { width, height, padding }));
 	const hasPrecip = $derived(hasMeaningfulPrecipitation(hours));
-	const ticks = $derived(getChartTicks(hours, 4));
+	const ticks = $derived(getChartTicks(hours, width < 330 ? 6 : 4));
 
 	let selectedIndex = $state<number | null>(null);
-	let isHovering = $state(false);
+
 
 	const activePoint = $derived<ChartPoint | null>(
 		selectedIndex != null && chartData.points[selectedIndex]
@@ -41,7 +42,7 @@
 	);
 
 	function handlePointerMove(e: PointerEvent) {
-		const target = e.currentTarget as SVGSVGElement | null;
+		const target = e.currentTarget as HTMLDivElement | null;
 		if (!target || chartData.points.length === 0) return;
 
 		const rect = target.getBoundingClientRect();
@@ -50,22 +51,27 @@
 		const svgX = clientX * scaleX;
 
 		selectedIndex = findNearestIndex(svgX, chartData.points);
-		isHovering = true;
+
 	}
 
 	function handlePointerLeave() {
-		isHovering = false;
+
 		selectedIndex = null;
+	}
+
+	function describe(point: ChartPoint) {
+		const probability = point.hour.precipitationProbability == null ? '—' : point.prob + '%';
+		return [formatHour(point.hour.time), probability, formatPrecipMm(point.mm, lang)].join(', ');
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
 		if (chartData.points.length === 0) return;
 		const current = selectedIndex ?? 0;
 
-		if (e.key === 'ArrowLeft') {
+		if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
 			e.preventDefault();
 			selectedIndex = Math.max(0, current - 1);
-		} else if (e.key === 'ArrowRight') {
+		} else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
 			e.preventDefault();
 			selectedIndex = Math.min(chartData.points.length - 1, current + 1);
 		} else if (e.key === 'Home') {
@@ -122,11 +128,16 @@
 			<div class="empty-text">{t('home.noPrecipitation24h', lang)}</div>
 		</div>
 	{:else}
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
 			class="chart-container"
-			role="application"
+			bind:clientWidth={measured}
+			role="slider"
+			aria-valuemin={0}
+			aria-valuemax={hours.length - 1}
+			aria-valuenow={activePoint?.index ?? 0}
+			aria-valuetext={describe(activePoint ?? chartData.points[0]!)}
+			onfocus={() => selectedIndex ??= 0}
+			onblur={handlePointerLeave}
 			aria-label={t('home.precipitationChartTitle', lang)}
 			tabindex="0"
 			onkeydown={handleKeydown}
@@ -137,11 +148,11 @@
 			{#if activePoint}
 				<div
 					class="chart-tooltip"
-					style="left: {(activePoint.x / width) * 100}%;"
+					style="left: clamp(62px, {activePoint.x}px, 100% - 62px);"
 					role="tooltip"
 				>
 					<span class="tooltip-time">{formatHour(activePoint.hour.time)}</span>
-					<span class="tooltip-prob">{activePoint.prob}%</span>
+					<span class="tooltip-prob">{activePoint.hour.precipitationProbability == null ? '—' : activePoint.prob + '%'}</span>
 					{#if activePoint.mm > 0}
 						<span class="tooltip-mm">{formatPrecipMm(activePoint.mm, lang)}</span>
 					{/if}
@@ -151,7 +162,6 @@
 			<svg
 				class="chart-svg"
 				viewBox="0 0 {width} {height}"
-				preserveAspectRatio="none"
 				aria-hidden="true"
 			>
 				<defs>
@@ -277,12 +287,14 @@
 						y2={chartData.bottomY}
 						class="active-cursor"
 					/>
+					{#if activePoint.hour.precipitationProbability != null}
 					<circle
 						cx={activePoint.x}
 						cy={activePoint.yProb}
 						r="4.5"
 						class="active-point"
 					/>
+					{/if}
 				{/if}
 			</svg>
 		</div>
@@ -293,8 +305,6 @@
 	.chart-card {
 		padding: var(--space-4);
 		border-radius: var(--radius-card);
-		background: var(--card-bg);
-		border: 1px solid var(--card-border);
 		touch-action: pan-y;
 		user-select: none;
 	}

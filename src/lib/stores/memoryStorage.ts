@@ -24,3 +24,11 @@ export function memoryStorage(initial?: Record<string, string>): Storage {
 }
 
 export const makeMemoryStorage = memoryStorage;
+
+export function browserStorage(): Storage | null {
+	try {
+		return typeof localStorage !== 'undefined' ? localStorage : null;
+	} catch {
+		return null;
+	}
+}

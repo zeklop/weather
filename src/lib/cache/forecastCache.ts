@@ -47,13 +47,18 @@ function isQuotaExceeded(error: unknown): boolean {
 
 function isCachedForecast(value: unknown): value is CachedForecast {
 	if (typeof value !== 'object' || value === null) return false;
-	const entry = value as Record<string, unknown>;
+	const entry = value as Partial<CachedForecast>;
 	return (
 		typeof entry['fetchedAt'] === 'number' &&
 		typeof entry['location'] === 'object' &&
 		entry['location'] !== null &&
 		typeof entry['payload'] === 'object' &&
-		entry['payload'] !== null
+		typeof entry.payload?.current?.time === 'string' &&
+		Number.isFinite(entry.payload.current.temperature) &&
+		Number.isFinite(entry.payload.current.windSpeed) &&
+		typeof entry.payload.timezone === 'string' &&
+		Array.isArray(entry.payload.hourly) && entry.payload.hourly.every(h => typeof h?.time === 'string' && Number.isFinite(h.windSpeed)) &&
+		Array.isArray(entry.payload.daily) && entry.payload.daily.every(d => typeof d?.date === 'string')
 	);
 }
 
@@ -78,6 +83,7 @@ export function createForecastCache(storage: Storage = localStorage): ForecastCa
 			persistentDisabled = true;
 			return;
 		}
+		persisted.clear();
 		if (raw === null) return;
 
 		let envelope: Envelope;
@@ -247,6 +253,8 @@ export function createForecastCache(storage: Storage = localStorage): ForecastCa
 			capRuntime();
 
 			if (persistentDisabled) return;
+			// Merge the latest snapshot before writing, including other tabs.
+			readPersisted();
 			let next = new Map(persisted);
 			next.set(key, entry);
 			while (next.size > MAX_CACHED_CITIES) {
@@ -259,6 +267,7 @@ export function createForecastCache(storage: Storage = localStorage): ForecastCa
 		remove(key: string): void {
 			runtime.delete(key);
 			if (persistentDisabled) return;
+			readPersisted();
 			if (!persisted.has(key)) return;
 			persisted = new Map(persisted);
 			persisted.delete(key);

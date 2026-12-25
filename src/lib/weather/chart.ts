@@ -89,7 +89,7 @@ export function buildChartData(hours: HourForecast[], options: ChartOptions = {}
 	}
 
 	const maxMmRaw = Math.max(0, ...hours.map((h) => h.precipitation ?? 0));
-	const maxMm = Math.max(1, Math.ceil(maxMmRaw * 10) / 10);
+	const maxMm = Math.ceil(maxMmRaw * 10) / 10;
 	const hasPrecip = hasMeaningfulPrecipitation(hours);
 
 	const stepX = hours.length > 1 ? plotWidth / (hours.length - 1) : 0;
@@ -118,9 +118,15 @@ export function buildChartData(hours: HourForecast[], options: ChartOptions = {}
 		};
 	});
 
-	const curvePoints = points.map((p) => ({ x: p.x, y: p.yProb }));
-	const linePath = generateSmoothCurvePath(curvePoints);
-	const areaPath = generateAreaPath(curvePoints, bottomY);
+	// Unknown probability separates segments. It is not a forecast of zero.
+	const segments: { x: number; y: number }[][] = [];
+	for (const point of points) {
+		if (point.hour.precipitationProbability == null) continue;
+		if (points[point.index - 1]?.hour.precipitationProbability == null) segments.push([]);
+		segments[segments.length - 1]!.push({ x: point.x, y: point.yProb });
+	}
+	const linePath = segments.map(generateSmoothCurvePath).join(' ');
+	const areaPath = segments.map(segment => generateAreaPath(segment, bottomY)).join(' ');
 
 	return {
 		points,

@@ -1,5 +1,5 @@
 import type { Env, PingRequestBody, StatsSummary } from '../types';
-import { canPing, checkRateLimit } from '../security/rateLimit';
+import { checkRateLimit } from '../security/rateLimit';
 
 /** Constant-time string comparison (falls back to strict compare off-Workers). */
 function timingSafeEqual(a: string, b: string): boolean {
@@ -20,7 +20,7 @@ function timingSafeEqual(a: string, b: string): boolean {
 
 export async function handlePing(request: Request, env: Env): Promise<Response> {
 	const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-	if (!checkRateLimit(ip, 30, 60000)) {
+	if (!checkRateLimit('ping:' + ip, 30, 60000)) {
 		return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
 			status: 429,
 			headers: { 'Content-Type': 'application/json' }
@@ -37,39 +37,35 @@ export async function handlePing(request: Request, env: Env): Promise<Response> 
 		});
 	}
 
-	if (!body.install_id || typeof body.install_id !== 'string') {
+	if (!body?.install_id || body.install_id.length > 64 || typeof body.install_id !== 'string') {
 		return new Response(JSON.stringify({ error: 'Valid install_id required' }), {
 			status: 400,
 			headers: { 'Content-Type': 'application/json' }
 		});
 	}
 
-	// Throttle pings to once per 24 hours per install_id
-	if (!canPing(body.install_id)) {
-		return new Response(JSON.stringify({ success: true, throttled: true }), {
-			status: 200,
-			headers: { 'Content-Type': 'application/json' }
-		});
-	}
-
 	const platform = ['ios', 'android', 'desktop'].includes(body.platform) ? body.platform : 'desktop';
-	const cityName = String(body.city_name || 'Unknown').slice(0, 80);
 	const lang = body.lang === 'ru' ? 'ru' : 'en';
 	const now = Date.now();
 
 	try {
-		await env.DB.prepare(`
+		// The dashboard counts active browsers per UTC day across Worker isolates.
+		const startOfDay = now - (now % 86_400_000);
+		const result = await env.DB.prepare(`
 			INSERT INTO analytics_events (install_id, event_type, platform, city_name, lang, timestamp)
-			VALUES (?, 'install_open', ?, ?, ?, ?)
-		`).bind(body.install_id.slice(0, 64), platform, cityName, lang, now).run();
+			SELECT ?, 'install_open', ?, '', ?, ?
+			WHERE NOT EXISTS (
+				SELECT 1 FROM analytics_events
+				WHERE install_id = ? AND event_type = 'install_open' AND timestamp >= ?
+			)
+		`).bind(body.install_id, platform, lang, now, body.install_id, startOfDay).run();
 
-		return new Response(JSON.stringify({ success: true }), {
+		return new Response(JSON.stringify({ success: true, throttled: result.meta?.changes === 0 }), {
 			status: 200,
 			headers: { 'Content-Type': 'application/json' }
 		});
-	} catch (err: unknown) {
-		const message = err instanceof Error ? err.message : String(err);
-		return new Response(JSON.stringify({ error: 'Database error', detail: message }), {
+	} catch {
+		return new Response(JSON.stringify({ error: 'Database error' }), {
 			status: 500,
 			headers: { 'Content-Type': 'application/json' }
 		});
@@ -111,7 +107,7 @@ export async function handleStatsSummary(request: Request, env: Env): Promise<Re
 
 		// 2. Active devices in last 7 days (distinct install_ids)
 		const active7DaysRow = await env.DB.prepare(
-			'SELECT COUNT(DISTINCT install_id) as count FROM analytics_events WHERE timestamp >= ?'
+			"SELECT COUNT(DISTINCT install_id) as count FROM analytics_events WHERE event_type = 'install_open' AND timestamp >= ?"
 		).bind(sevenDaysAgo).first<{ count: number }>();
 		const activeLast7Days = active7DaysRow?.count || 0;
 
@@ -176,7 +172,7 @@ export async function handleStatsSummary(request: Request, env: Env): Promise<Re
 
 		// 7. Daily activity for the last 30 days (opens + alerts per UTC day)
 		const opensRows = await env.DB.prepare(`
-			SELECT DATE(timestamp / 1000, 'unixepoch') as day, COUNT(*) as count
+			SELECT DATE(timestamp / 1000, 'unixepoch') as day, COUNT(DISTINCT install_id) as count
 			FROM analytics_events
 			WHERE event_type = 'install_open' AND timestamp >= ?
 			GROUP BY day
@@ -199,11 +195,11 @@ export async function handleStatsSummary(request: Request, env: Env): Promise<Re
 
 		// 8. Push funnel: distinct installs vs push opt-ins
 		const totalInstallsRow = await env.DB.prepare(
-			'SELECT COUNT(DISTINCT install_id) as count FROM analytics_events'
-		).first<{ count: number }>();
+			"SELECT COUNT(DISTINCT install_id) as count FROM analytics_events WHERE event_type = 'install_open' AND timestamp >= ?"
+		).bind(ninetyDaysAgo).first<{ count: number }>();
 		const pushOptInsRow = await env.DB.prepare(
-			"SELECT COUNT(DISTINCT install_id) as count FROM analytics_events WHERE event_type = 'push_subscribed'"
-		).first<{ count: number }>();
+			"SELECT COUNT(DISTINCT install_id) as count FROM analytics_events WHERE event_type = 'push_subscribed' AND timestamp >= ?"
+		).bind(ninetyDaysAgo).first<{ count: number }>();
 		const funnel = {
 			totalInstalls: totalInstallsRow?.count || 0,
 			pushOptIns: pushOptInsRow?.count || 0
@@ -254,9 +250,8 @@ export async function handleStatsSummary(request: Request, env: Env): Promise<Re
 				'Cache-Control': 'no-store'
 			}
 		});
-	} catch (err: unknown) {
-		const message = err instanceof Error ? err.message : String(err);
-		return new Response(JSON.stringify({ error: 'Database error', detail: message }), {
+	} catch {
+		return new Response(JSON.stringify({ error: 'Database error' }), {
 			status: 500,
 			headers: { 'Content-Type': 'application/json' }
 		});

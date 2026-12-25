@@ -84,6 +84,7 @@ export interface Translations {
 	forecast: {
 		title: string;
 		description: string;
+		expired: string;
 		hourlyTitle: string;
 		dailyTitle: string;
 		time: string;
@@ -140,6 +141,9 @@ export interface Translations {
 		installAppHint: string;
 		author: string;
 		badgeLabel: string;
+		analytics: string;
+		privacy: string;
+		saveError: string;
 		alertsSection: string;
 		alertsEnabled: string;
 		pushNotifications: string;
@@ -167,6 +171,10 @@ export interface Translations {
 		standard: string;
 		play: string;
 		pause: string;
+		previous: string;
+		next: string;
+		timeline: string;
+		unavailable: string;
 		recenter: string;
 		zoomIn: string;
 		zoomOut: string;
@@ -264,6 +272,10 @@ export interface Translations {
 		noAlerts: string;
 		noData: string;
 		lock: string;
+		refresh: string;
+		loadError: string;
+		remember: string;
+		unavailable: string;
 		tokenPlaceholder: string;
 		unlockBtn: string;
 		unauthorized: string;
@@ -341,6 +353,7 @@ export interface Translations {
 		subtitle: string;
 		detailsBtn: string;
 		hideDetailsBtn: string;
+		pollutants: string;
 		who24hNote: string;
 		pollenTitle: string;
 		noAllergens: string;
@@ -389,7 +402,7 @@ export const translations: Record<Language, Translations> = {
 		app: {
 			name: 'Gradus',
 			title: 'Gradus',
-			description: 'Lightweight weather PWA'
+			description: 'Hourly and 10-day forecasts, precipitation maps and weather alerts.'
 		},
 		nav: {
 			home: 'Home',
@@ -442,7 +455,7 @@ export const translations: Record<Language, Translations> = {
 			precipitationVolume: 'Amount',
 			precipitationProbability: 'Probability',
 			noPrecipitation24h: 'No precipitation expected in the next 24 hours',
-			showOnMap: 'Show on map →',
+			showOnMap: 'View radar →',
 			metricsTitle: 'Weather details',
 			uvIndex: 'UV index',
 			humidity: 'Humidity',
@@ -452,6 +465,7 @@ export const translations: Record<Language, Translations> = {
 		forecast: {
 			title: 'Forecast',
 			description: 'Detailed hourly and 10-day weather forecast',
+			expired: 'This forecast has expired',
 			hourlyTitle: 'Hourly forecast',
 			dailyTitle: '10-day forecast',
 			time: 'Time',
@@ -460,7 +474,7 @@ export const translations: Record<Language, Translations> = {
 			precip: 'Precip',
 			wind: 'Wind',
 			day: 'Day',
-			minMax: 'Min / Max',
+			minMax: 'Max / Min',
 			nightMin: 'Night min',
 			dayMax: 'Day max',
 			precipProbabilityTitle: 'Precipitation probability: {prob}',
@@ -507,10 +521,13 @@ export const translations: Record<Language, Translations> = {
 			installApp: 'Install App',
 			installAppHint: 'To add to Home Screen: Share → Add to Home Screen',
 			author: 'Created by Zeklop',
-			badgeLabel: 'Show temperature on app icon',
-			alertsSection: 'Weather Alerts',
-			alertsEnabled: 'Allow notifications',
-			pushNotifications: 'Server push alerts',
+			badgeLabel: 'Show temperatures above zero on the app icon',
+			analytics: 'Share app usage',
+			privacy: 'When you open Gradus, we store a random ID, platform, language and time for up to 90 days. Background notifications also require your selected location and a push subscription.',
+			saveError: 'Could not save your preference on this device.',
+			alertsSection: 'Weather alerts',
+			alertsEnabled: 'While the app is open',
+			pushNotifications: 'Even when the app is closed',
 			unitsTemperature: 'Temperature',
 			unitsPressure: 'Pressure',
 			unitsWind: 'Wind speed',
@@ -521,10 +538,10 @@ export const translations: Record<Language, Translations> = {
 			quietHours: 'Quiet hours (23:00 – 07:00)',
 			quietHoursDesc: 'Suppresses non-critical alerts at night',
 			customizeSectionsTitle: 'Home Screen Layout',
-			customizeSectionsDesc: 'Rearrange or hide forecast sections',
+			customizeSectionsDesc: 'Choose what appears on the home screen and in what order.',
 			moveUpAria: 'Move section {name} up',
 			moveDownAria: 'Move section {name} down',
-			resetSections: 'Reset sections to default',
+			resetSections: 'Restore the default home screen',
 			resetSectionsSuccess: 'Sections layout reset to default'
 		},
 		map: {
@@ -535,7 +552,11 @@ export const translations: Record<Language, Translations> = {
 			standard: 'Standard',
 			play: 'Play',
 			pause: 'Pause',
-			recenter: 'My City',
+			previous: 'Previous frame',
+			next: 'Next frame',
+			timeline: 'Radar timeline',
+			unavailable: 'Could not load the map.',
+			recenter: 'My city',
 			zoomIn: 'Zoom in',
 			zoomOut: 'Zoom out',
 			loadingRadar: 'Loading radar...',
@@ -606,22 +627,22 @@ export const translations: Record<Language, Translations> = {
 		},
 		stats: {
 			title: 'Analytics & Subscriptions',
-			subtitle: 'Privacy-first telemetry and Web Push distribution metrics',
+			subtitle: 'App activity and notifications sent',
 			totalSubscribers: 'Total Subscribers',
-			active7Days: 'Active Installs (7 Days)',
+			active7Days: 'Active browsers in 7 days',
 			alertsSent7Days: 'Alerts Sent (7 Days)',
 			platforms: 'Platform Distribution',
 			languages: 'Languages',
 			activityTitle: 'Activity — Last 30 Days',
-			legendOpens: 'Opens',
+			legendOpens: 'Browsers',
 			legendAlerts: 'Alerts',
 			days: '30 days',
-			funnelTitle: 'Push Funnel',
-			funnelInstalls: 'Installs',
-			funnelOptIns: 'Push Opt-ins',
+			funnelTitle: 'App usage and subscriptions',
+			funnelInstalls: 'Active browsers in 90 days',
+			funnelOptIns: 'New subscriptions in 90 days',
 			alertTypesTitle: 'Alert Types',
 			healthTitle: 'Subscription Health',
-			healthDead: 'Stale (>90 days)',
+			healthDead: 'Inactive for over 90 days',
 			healthAutoRemoved: 'Auto-removed (7 days)',
 			healthNeverAlerted: 'Never alerted',
 			iosStandalone: 'iOS (Standalone PWA)',
@@ -632,7 +653,11 @@ export const translations: Record<Language, Translations> = {
 			noAlerts: 'No alerts sent recently',
 			noData: 'No data yet',
 			lock: 'Lock',
-			tokenPlaceholder: 'Enter ADMIN_TOKEN...',
+			refresh: 'Refresh statistics',
+			loadError: 'Could not load statistics.',
+			remember: 'Remember the admin token on this device',
+			unavailable: 'Statistics are unavailable in this version.',
+			tokenPlaceholder: 'Admin token',
 			unlockBtn: 'Unlock Stats',
 			unauthorized: 'Invalid admin token or unauthorized access.',
 			loading: 'Loading analytics data...',
@@ -640,7 +665,7 @@ export const translations: Record<Language, Translations> = {
 			recipients: 'recipients',
 			broadcast: {
 				title: 'Manual Broadcast',
-				description: 'Send a push notification to matching subscribers immediately.',
+				description: 'Check the recipient count before sending.',
 				titleLabel: 'Title (optional)',
 				titlePlaceholder: 'Notification title',
 				bodyLabel: 'Message',
@@ -654,7 +679,7 @@ export const translations: Record<Language, Translations> = {
 				sendBtn: 'Send Broadcast',
 				dryRunLabel: 'Dry run (no sending)',
 				countBtn: 'Count Recipients',
-				confirmText: 'Send broadcast to {target}? Message length: {length} characters.',
+				confirmText: 'Send to {target} ({language})? Estimated recipients: {count}.',
 				resultLine: 'Targeted: {targeted}, sent: {sent}, failed: {failed}, removed: {removed}',
 				dryRunResult: 'Dry run: {targeted} recipients match the filters',
 				sendError: 'Broadcast failed'
@@ -701,17 +726,18 @@ export const translations: Record<Language, Translations> = {
 		scrubber: {
 			forecastFor: 'Forecast for {time}',
 			forecastForTomorrow: 'Forecast for tomorrow, {time}',
-			resetNow: '✕ Now',
+			resetNow: 'Back to now',
 			srSelected: 'Selected forecast for {time}: {temp}, {condition}'
 		},
 		airQualityDetails: {
 			title: 'Air Quality & Pollen',
-			subtitle: 'European AQI index & WHO standards',
+			subtitle: 'European Air Quality Index',
 			detailsBtn: 'Detailed breakdown',
 			hideDetailsBtn: 'Hide details',
-			who24hNote: 'Thresholds based on WHO 2021 24h guidelines',
+			pollutants: 'Air pollutants',
+			who24hNote: 'These estimates are for the current hour. Daily averages may differ.',
 			pollenTitle: 'Pollen & Allergens',
-			noAllergens: 'No active allergens detected',
+			noAllergens: 'No pollen reported for the types covered.',
 			noPollenCoverage: 'Pollen data unavailable for this region',
 			dominantAllergen: 'Main allergen: {name} ({level})',
 			good: 'Good',
@@ -755,7 +781,7 @@ export const translations: Record<Language, Translations> = {
 		app: {
 			name: 'Градус',
 			title: 'Градус',
-			description: 'Легкое погодное PWA-приложение'
+			description: 'Погода по часам и на 10 дней, карта осадков и уведомления.'
 		},
 		nav: {
 			home: 'Главная',
@@ -808,7 +834,7 @@ export const translations: Record<Language, Translations> = {
 			precipitationVolume: 'Количество',
 			precipitationProbability: 'Вероятность',
 			noPrecipitation24h: 'Без осадков в ближайшие 24 часа',
-			showOnMap: 'Показать на карте →',
+			showOnMap: 'Открыть радар →',
 			metricsTitle: 'Подробно о погоде',
 			uvIndex: 'УФ-индекс',
 			humidity: 'Влажность',
@@ -818,6 +844,7 @@ export const translations: Record<Language, Translations> = {
 		forecast: {
 			title: 'Прогноз',
 			description: 'Подробный почасовой и 10-дневный прогноз погоды',
+			expired: 'Срок прогноза истёк',
 			hourlyTitle: 'Почасовой прогноз',
 			dailyTitle: 'Прогноз на 10 дней',
 			time: 'Время',
@@ -826,7 +853,7 @@ export const translations: Record<Language, Translations> = {
 			precip: 'Осадки',
 			wind: 'Ветер',
 			day: 'День',
-			minMax: 'Мин / Макс',
+			minMax: 'Макс / Мин',
 			nightMin: 'Ночной минимум',
 			dayMax: 'Дневной максимум',
 			precipProbabilityTitle: 'Вероятность осадков: {prob}',
@@ -873,10 +900,13 @@ export const translations: Record<Language, Translations> = {
 			installApp: 'Установить приложение',
 			installAppHint: 'Чтобы добавить на экран «Домой»: Поделиться → На экран «Домой»',
 			author: 'Автор: Zeklop',
-			badgeLabel: 'Температура на иконке приложения',
+			badgeLabel: 'Положительная температура на значке',
+			analytics: 'Отправлять статистику открытий',
+			privacy: 'При открытии приложения сервер сохраняет случайный ID, платформу, язык и время на срок до 90 дней. Для фоновых уведомлений отдельно нужны координаты выбранного места и данные подписки.',
+			saveError: 'Не удалось сохранить выбор на этом устройстве.',
 			alertsSection: 'Погодные оповещения',
-			alertsEnabled: 'Разрешить оповещения',
-			pushNotifications: 'Серверные push-уведомления',
+			alertsEnabled: 'Пока приложение открыто',
+			pushNotifications: 'Даже когда приложение закрыто',
 			unitsTemperature: 'Температура',
 			unitsPressure: 'Давление',
 			unitsWind: 'Скорость ветра',
@@ -887,11 +917,11 @@ export const translations: Record<Language, Translations> = {
 			quietHours: 'Тихие часы (23:00 – 07:00)',
 			quietHoursDesc: 'Заглушает обычные оповещения ночью',
 			customizeSectionsTitle: 'Порядок и видимость блоков',
-			customizeSectionsDesc: 'Настройка порядка и видимости секций на Главной',
+			customizeSectionsDesc: 'Выберите, что показывать на главной и в каком порядке.',
 			moveUpAria: 'Переместить блок «{name}» выше',
 			moveDownAria: 'Переместить блок «{name}» ниже',
-			resetSections: 'Сбросить порядок по умолчанию',
-			resetSectionsSuccess: 'Порядок блоков сброшен'
+			resetSections: 'Вернуть исходный вид главной',
+			resetSectionsSuccess: 'Восстановлен исходный вид главной'
 		},
 		map: {
 			title: 'Карта',
@@ -901,6 +931,10 @@ export const translations: Record<Language, Translations> = {
 			standard: 'Схема',
 			play: 'Воспроизвести',
 			pause: 'Пауза',
+			previous: 'Предыдущий кадр',
+			next: 'Следующий кадр',
+			timeline: 'Время на радаре',
+			unavailable: 'Не удалось загрузить карту.',
 			recenter: 'Мой город',
 			zoomIn: 'Увеличить',
 			zoomOut: 'Уменьшить',
@@ -963,7 +997,7 @@ export const translations: Record<Language, Translations> = {
 			dismiss: 'Закрыть оповещение'
 		},
 		push: {
-			onboardingTitle: 'Умные оповещения о погоде',
+			onboardingTitle: 'Уведомления о погоде',
 			onboardingText: 'Включите уведомления, чтобы вовремя узнавать о дожде, снеге и заморозках.',
 			enableBtn: 'Включить',
 			laterBtn: 'Позже',
@@ -972,33 +1006,37 @@ export const translations: Record<Language, Translations> = {
 		},
 		stats: {
 			title: 'Аналитика и подписки',
-			subtitle: 'Privacy-First телеметрия и статистика доставки фоновых Web Push алертов',
+			subtitle: 'Активность в приложении и отправленные уведомления',
 			totalSubscribers: 'Всего подписчиков',
-			active7Days: 'Активные установки (7 дней)',
-			alertsSent7Days: 'Отправлено алертов (7 дней)',
+			active7Days: 'Активные браузеры за 7 дней',
+			alertsSent7Days: 'Отправлено за 7 дней',
 			platforms: 'Распределение платформ',
 			languages: 'Языки',
 			activityTitle: 'Активность за 30 дней',
-			legendOpens: 'Открытия',
-			legendAlerts: 'Алерты',
+			legendOpens: 'Браузеры',
+			legendAlerts: 'Уведомления',
 			days: '30 дней',
-			funnelTitle: 'Воронка пушей',
-			funnelInstalls: 'Установок',
-			funnelOptIns: 'Согласились на пуши',
-			alertTypesTitle: 'Типы алертов',
-			healthTitle: 'Здоровье подписок',
-			healthDead: 'Мёртвые (>90 дней)',
+			funnelTitle: 'Аудитория и подписки',
+			funnelInstalls: 'Браузеров за 90 дней',
+			funnelOptIns: 'Подписок оформлено за 90 дней',
+			alertTypesTitle: 'Виды уведомлений',
+			healthTitle: 'Состояние подписок',
+			healthDead: 'Без активности более 90 дней',
 			healthAutoRemoved: 'Автоудалены (7 дней)',
-			healthNeverAlerted: 'Без единого алерта',
+			healthNeverAlerted: 'Без уведомлений',
 			iosStandalone: 'iOS (Standalone PWA)',
 			android: 'Android Chrome',
 			desktop: 'Desktop Browser',
 			topCities: 'Топ-10 городов по подпискам',
-			recentAlerts: 'Последние отправленные алерты',
-			noAlerts: 'Нет недавно отправленных алертов',
+			recentAlerts: 'Недавние уведомления',
+			noAlerts: 'Уведомлений пока нет',
 			noData: 'Пока нет данных',
 			lock: 'Заблокировать',
-			tokenPlaceholder: 'Введите ADMIN_TOKEN...',
+			refresh: 'Обновить статистику',
+			loadError: 'Не удалось загрузить статистику.',
+			remember: 'Сохранить токен на этом устройстве',
+			unavailable: 'В этой версии статистика недоступна.',
+			tokenPlaceholder: 'Токен администратора',
 			unlockBtn: 'Открыть статистику',
 			unauthorized: 'Неверный токен администратора или доступ запрещен.',
 			loading: 'Загрузка аналитики...',
@@ -1006,7 +1044,7 @@ export const translations: Record<Language, Translations> = {
 			recipients: 'получателей',
 			broadcast: {
 				title: 'Ручная рассылка',
-				description: 'Отправить push-уведомление подходящим подписчикам немедленно.',
+				description: 'Проверьте число получателей перед отправкой.',
 				titleLabel: 'Заголовок (необязательно)',
 				titlePlaceholder: 'Заголовок уведомления',
 				bodyLabel: 'Сообщение',
@@ -1020,7 +1058,7 @@ export const translations: Record<Language, Translations> = {
 				sendBtn: 'Отправить рассылку',
 				dryRunLabel: 'Пробный прогон (без отправки)',
 				countBtn: 'Подсчитать получателей',
-				confirmText: 'Отправить рассылку на {target}? Длина сообщения: {length} символов.',
+				confirmText: 'Отправить сообщение? Город — {target}. Язык — {language}. Получателей по оценке — {count}.',
 				resultLine: 'Целей: {targeted}, отправлено: {sent}, ошибок: {failed}, удалено: {removed}',
 				dryRunResult: 'Пробный прогон: под фильтры попадает {targeted} получателей',
 				sendError: 'Ошибка рассылки'
@@ -1067,17 +1105,18 @@ export const translations: Record<Language, Translations> = {
 		scrubber: {
 			forecastFor: 'Прогноз на {time}',
 			forecastForTomorrow: 'Прогноз на завтра, {time}',
-			resetNow: '✕ Сейчас',
+			resetNow: 'К текущей погоде',
 			srSelected: 'Выбран прогноз на {time}: {temp}, {condition}'
 		},
 		airQualityDetails: {
 			title: 'Качество воздуха и пыльца',
-			subtitle: 'Индекс European AQI и нормативы ВОЗ',
+			subtitle: 'Европейский индекс качества воздуха',
 			detailsBtn: 'Подробный состав воздуха',
 			hideDetailsBtn: 'Скрыть подробности',
-			who24hNote: 'Пороги рассчитаны по 24-часовым нормам ВОЗ 2021',
+			pollutants: 'Загрязняющие вещества',
+			who24hNote: 'Это оценка на текущий час. Средние значения за сутки могут отличаться.',
 			pollenTitle: 'Пыльца и аллергены',
-			noAllergens: 'Активных аллергенов не обнаружено',
+			noAllergens: 'По доступным данным пыльцы нет.',
 			noPollenCoverage: 'Данные о пыльце недоступны для этого региона',
 			dominantAllergen: 'Основной аллерген: {name} ({level})',
 			good: 'Отличное',

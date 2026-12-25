@@ -16,7 +16,7 @@ describe('updateAppBadge', () => {
 		});
 	});
 
-	it('calls setAppBadge with rounded absolute temperature when enabled and temp is valid', () => {
+	it('shows rounded positive values and clears unrepresentable values', () => {
 		const setAppBadge = vi.fn().mockResolvedValue(undefined);
 		const clearAppBadge = vi.fn().mockResolvedValue(undefined);
 
@@ -31,10 +31,11 @@ describe('updateAppBadge', () => {
 		expect(clearAppBadge).not.toHaveBeenCalled();
 
 		updateAppBadge(-5.7, true);
-		expect(setAppBadge).toHaveBeenCalledWith(6);
+		expect(clearAppBadge).toHaveBeenCalledOnce();
 
 		updateAppBadge(0, true);
-		expect(setAppBadge).toHaveBeenCalledWith(0);
+		expect(clearAppBadge).toHaveBeenCalledTimes(2);
+		expect(setAppBadge).toHaveBeenCalledOnce();
 	});
 
 	it('calls clearAppBadge when enabled is false', () => {

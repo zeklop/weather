@@ -170,3 +170,10 @@ describe('chart utilities', () => {
 		});
 	});
 });
+
+it('breaks probability lines at gaps and has no rainfall scale for dry hours', () => {
+	const data = buildChartData([55, 60, null, 20, 25].map(precipitationProbability =>
+		makeHour({ precipitationProbability, precipitation: 0 })));
+	expect(data.linePath.match(/M/g)).toHaveLength(2);
+	expect(data.maxMm).toBe(0);
+});

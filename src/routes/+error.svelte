@@ -8,11 +8,6 @@
 	const lang = $derived(settings.language);
 </script>
 
-<svelte:head>
-	<title>{page.status} | {t('app.title', lang)}</title>
-	<meta name="description" content={page.status === 404 ? t('errorPage.notFoundTitle', lang) : t('errorPage.genericTitle', lang)} />
-</svelte:head>
-
 <div class="error-page">
 	<div class="card state">
 		<div class="state-code">{page.status}</div>

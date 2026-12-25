@@ -3,7 +3,8 @@
 	import favicon from '$lib/assets/favicon.svg';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { FRESH_MS } from '$lib/cache/limits';
+	import { onMount, untrack } from 'svelte';
 	import { pwaInfo } from 'virtual:pwa-info';
 	import { getFavoritesStore, isUnnamedLocation } from '$lib/stores/favorites.svelte';
 	import { getLocationStore, STORAGE_KEY as LOCATION_KEY } from '$lib/stores/location.svelte';
@@ -15,14 +16,14 @@
 	import { t } from '$lib/i18n';
 	import { updateDynamicFavicon } from '$lib/weather/dynamicFavicon';
 	import { updateAppBadge } from '$lib/weather/badging';
-	import { formatTemp } from '$lib/weather/units';
+	import { celsiusToFahrenheit, formatTemp } from '$lib/weather/units';
 	import { getWeatherVisual } from '$lib/weather/wmo';
 	import { isDay } from '$lib/weather/dayNight';
 	import SearchSheet, { openSearch } from '$lib/components/SearchSheet.svelte';
 	import PwaInstallBanner from '$lib/components/PwaInstallBanner.svelte';
 	import PwaInstallModal, { openPwaInstallModal } from '$lib/components/PwaInstallModal.svelte';
 	import PushOnboardingBanner from '$lib/components/PushOnboardingBanner.svelte';
-	import { pushClient } from '$lib/pwa/pushManager';
+	import { alertPreferences, pushClient } from '$lib/pwa/pushManager';
 
 	let { children } = $props();
 
@@ -55,18 +56,18 @@
 
 	const alertsStore = createAlertsStore({
 		settingsStore: settings,
-		getPayload: () => forecastStore.payload
+		getCityId: () => location.current.id,
+		getPayload: () => forecastStore.status === 'fresh' ? forecastStore.payload : null
 	});
 	setAlertsStore(alertsStore);
 
 	$effect(() => {
-		forecastStore.load(location.current);
+		const selected = location.current;
+		untrack(() => forecastStore.load(selected));
 	});
 
 	$effect(() => {
-		if (forecastStore.payload) {
-			alertsStore.evaluate();
-		}
+		alertsStore.evaluate();
 	});
 
 	// Re-syncs subscription city/language/wind-unit to the server; intentionally
@@ -74,18 +75,19 @@
 	// subscription without a manual re-subscribe.
 	$effect(() => {
 		if (mounted && location.current) {
-			pushClient.syncLocation(location.current, lang, settings.windUnit);
+			const city = location.current;
+			const language = lang;
+			const unit = settings.windUnit;
+			const flags = alertPreferences(settings);
+			const sync = () => void pushClient.syncLocation(city, language, unit, flags);
+			sync();
+			window.addEventListener('online', sync);
+			return () => window.removeEventListener('online', sync);
 		}
 	});
 
-	// Ping once per session when a location is known; the server throttles
-	// repeats. Uses the stable geocoded name, not the localized placeholder.
-	let pinged = false;
-	$effect(() => {
-		if (mounted && location.current && !pinged) {
-			pinged = true;
-			pushClient.sendPing(location.current.name, lang);
-		}
+	onMount(() => {
+		void pushClient.sendPing('', lang);
 	});
 
 	// Persisted city names keep the language of the moment they were saved.
@@ -100,7 +102,9 @@
 		}
 		if (current === lastLocalizedLang) return;
 		lastLocalizedLang = current;
-		void relocalizeStoredNames(location, favorites, current);
+		const controller = new AbortController();
+		untrack(() => void relocalizeStoredNames(location, favorites, current, controller.signal));
+		return () => controller.abort();
 	});
 
 	$effect(() => {
@@ -112,18 +116,26 @@
 		function onPageshow(): void {
 			forecastStore.load(location.current);
 		}
-		function onOnline(): void {
-			forecastStore.load(location.current);
-		}
+		// Visible tabs must age even without a navigation or focus change.
+		let lastAttempt = 0;
+		const timer = setInterval(() => {
+			if (document.hidden || !navigator.onLine || forecastStore.refreshing) return;
+			const now = Date.now();
+			if (now - (forecastStore.fetchedAt ?? 0) >= FRESH_MS && now - lastAttempt >= 300_000) {
+				lastAttempt = now;
+				forecastStore.load(location.current);
+			}
+		}, 60_000);
 
 		document.addEventListener('visibilitychange', onVisibilityChange);
 		window.addEventListener('pageshow', onPageshow);
-		window.addEventListener('online', onOnline);
+		window.addEventListener('offline', onPageshow);
 
 		return () => {
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 			window.removeEventListener('pageshow', onPageshow);
-			window.removeEventListener('online', onOnline);
+			window.removeEventListener('offline', onPageshow);
+			clearInterval(timer);
 			forecastStore.destroy();
 		};
 	});
@@ -131,6 +143,7 @@
 	$effect(() => {
 		if (typeof window === 'undefined') return;
 
+		document.documentElement.lang = lang;
 		const currentTheme = settings.theme;
 		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -173,8 +186,10 @@
 					: 'light'
 				: currentTheme;
 
-		if (payload && payload.current) {
-			const temp = payload.current.temperature;
+		if (forecastStore.status === 'fresh' && payload?.current) {
+			const temp = settings.tempUnit === 'fahrenheit'
+				? celsiusToFahrenheit(payload.current.temperature)
+				: payload.current.temperature;
 			const weatherCode = payload.current.weatherCode;
 			const day = isDay(
 				payload.current.time,
@@ -220,9 +235,19 @@
 		isUnnamed ? t('header.unnamedLocationTitle', lang) : undefined
 	);
 
+	const section = $derived(routeId?.slice(1) || 'app');
+	const description = $derived(page.status >= 400
+		? t(page.status === 404 ? 'errorPage.notFoundTitle' : 'errorPage.genericTitle', lang)
+		: t(section === 'stats' ? 'stats.subtitle' : section + '.description', lang));
 	const pageTitle = $derived.by(() => {
-		if (!mounted) return `${t('app.title', lang)} — ...`;
-		if (forecastStore.payload) {
+		const brand = t('app.title', lang);
+		if (page.status >= 400) return page.status + ' | ' + brand;
+		if (section !== 'app') {
+			const city = mounted && (section === 'forecast' || section === 'map') ? ' — ' + displayName : '';
+			return t(section + '.title', lang) + city + ' | ' + brand;
+		}
+		if (!mounted) return brand;
+		if (forecastStore.status === 'fresh' && forecastStore.payload) {
 			const tempStr = formatTemp(forecastStore.payload.current.temperature);
 			const visual = getWeatherVisual(forecastStore.payload.current.weatherCode, lang);
 			return `${tempStr} ${visual.shortLabel} — ${displayName} | ${t('app.title', lang)}`;
@@ -233,7 +258,7 @@
 
 <svelte:head>
 	<title>{pageTitle}</title>
-	<meta name="description" content={t('app.description', lang)} />
+	<meta name="description" content={description} />
 	<link rel="icon" href={favicon} />
 	<link rel="apple-touch-icon" href="{base}/icons/app/icon-180.png" />
 	<link rel="manifest" href="{base}/manifest.webmanifest" />
@@ -455,11 +480,11 @@
 		font-size: 20px;
 		font-weight: 600;
 		letter-spacing: -0.01em;
-		line-height: 1.3;
+		line-height: 44px;
+		min-width: 44px;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		min-width: 0;
 		color: inherit;
 		text-decoration: none;
 	}

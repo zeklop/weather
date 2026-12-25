@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
 	createBasemapStyle,
+	updateRadarLayer,
 	CARTO_LIGHT_TILES,
 	CARTO_DARK_TILES,
 	OSM_TILES
@@ -29,4 +30,16 @@ describe('weatherLayer style configurations', () => {
 		const source = style.sources?.['basemap'] as { type: string; tiles: string[] };
 		expect(source.tiles).toEqual(OSM_TILES);
 	});
+});
+
+it('updates an existing radar source without rebuilding the layer', () => {
+	const source = { tiles: ['previous'], setTiles: vi.fn() };
+	const map = {
+		getSource: () => source, getLayer: () => ({}), setLayoutProperty: vi.fn(),
+		addSource: vi.fn(), removeSource: vi.fn(), addLayer: vi.fn(), removeLayer: vi.fn()
+	};
+	updateRadarLayer(map, 'next');
+	expect(source.setTiles).toHaveBeenCalledWith(['next']);
+	expect(map.removeLayer).not.toHaveBeenCalled();
+	expect(map.addSource).not.toHaveBeenCalled();
 });

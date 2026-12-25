@@ -240,29 +240,29 @@ export async function getForecast(location: Location): Promise<ForecastPayload> 
 			await new Promise((r) => setTimeout(r, 1000));
 			response = await attempt();
 		}
-	} finally {
-		clearTimeout(timer);
-	}
 
-	if (!response.ok) {
-		throw new ForecastApiError('http', `forecast request failed with status ${response.status}`, {
-			status: response.status
-		});
-	}
+		if (!response.ok) {
+			throw new ForecastApiError('http', `forecast request failed with status ${response.status}`, {
+				status: response.status
+			});
+		}
 
-	let raw: unknown;
-	try {
-		raw = await response.json();
-	} catch (err) {
-		if (controller.signal.aborted) {
-			throw new ForecastApiError('timeout', `forecast request timed out after ${TIMEOUT_MS}ms`, {
+		let raw: unknown;
+		try {
+			raw = await response.json();
+		} catch (err) {
+			if (controller.signal.aborted) {
+				throw new ForecastApiError('timeout', `forecast request timed out after ${TIMEOUT_MS}ms`, {
+					cause: err
+				});
+			}
+			throw new ForecastApiError('malformed', 'malformed forecast response: invalid JSON', {
 				cause: err
 			});
 		}
-		throw new ForecastApiError('malformed', 'malformed forecast response: invalid JSON', {
-			cause: err
-		});
-	}
 
-	return normalizeForecast(raw);
+		return normalizeForecast(raw);
+	} finally {
+		clearTimeout(timer);
+	}
 }

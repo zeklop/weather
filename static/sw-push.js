@@ -51,14 +51,16 @@ self.addEventListener('notificationclick', function (event) {
 			// Prefer an existing app window already showing the target URL
 			for (i = 0; i < windowClients.length; i++) {
 				client = windowClients[i];
-				if ('focus' in client && client.url.indexOf(targetUrl) !== -1) {
+				if ('focus' in client && client.url === targetUrl) {
 					return client.focus();
 				}
 			}
 			for (i = 0; i < windowClients.length; i++) {
 				client = windowClients[i];
-				if ('focus' in client) {
-					return client.focus();
+				if ('focus' in client && 'navigate' in client && client.url.startsWith(self.registration.scope)) {
+					return client.navigate(targetUrl).then(function (updated) {
+						return updated ? updated.focus() : self.clients.openWindow(targetUrl);
+					});
 				}
 			}
 			if (self.clients.openWindow) {

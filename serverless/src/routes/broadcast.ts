@@ -48,7 +48,7 @@ export function validateBroadcastBody(raw: unknown): ValidationResult {
 		return { ok: false, error: 'JSON object body required' };
 	}
 	const b = raw as Record<string, unknown>;
-	if (typeof b.body !== 'string' || b.body.length === 0) {
+	if (typeof b.body !== 'string' || b.body.trim().length === 0) {
 		return { ok: false, error: 'Valid non-empty body (max 500 chars) required' };
 	}
 	if (b.body.length > 500) {
@@ -155,12 +155,14 @@ export async function handleBroadcast(request: Request, env: Env): Promise<Respo
 		// ponytail: sequential fan-out hits the Workers subrequest ceiling
 		// (~50/invocation on free plan). Trigger to revisit: recipients > ~40.
 		// Upgrade path: batch sends via ctx.waitUntil / queued invocations (see cron.ts).
-		const vapidPrivateKey = await importVapidPrivateKey(env.VAPID_PRIVATE_KEY);
+		const key = env.VAPID_PRIVATE_KEY;
+		if (!key) return new Response(null, { status: 503 });
+		const vapidPrivateKey = await importVapidPrivateKey(key);
 		const payload: PushPayload = {
 			id: `broadcast_${now}`,
 			type: 'broadcast',
 			severity: 'info',
-			title: requestBody.title ?? '',
+			title: requestBody.title?.trim() || 'Gradus',
 			message: requestBody.body
 		};
 
@@ -199,19 +201,22 @@ export async function handleBroadcast(request: Request, env: Env): Promise<Respo
 				requestBody.latitude !== undefined && requestBody.longitude !== undefined && subscriptions.length > 0
 					? subscriptions[0].city_name
 					: 'broadcast';
-			await env.DB.prepare(`
-				INSERT INTO alert_history (city_key, alert_type, recipients_count, timestamp)
-				VALUES (?, 'broadcast', ?, ?)
-			`).bind(cityKey, sent, now).run();
+			try {
+				await env.DB.prepare(`
+					INSERT INTO alert_history (city_key, alert_type, recipients_count, timestamp)
+					VALUES (?, 'broadcast', ?, ?)
+				`).bind(cityKey, sent, now).run();
+			} catch {
+				console.error('Could not record completed broadcast');
+			}
 		}
 
 		return new Response(JSON.stringify({ targeted: subscriptions.length, sent, failed, removed }), {
 			status: 200,
 			headers: { 'Content-Type': 'application/json' }
 		});
-	} catch (err: unknown) {
-		const message = err instanceof Error ? err.message : String(err);
-		return new Response(JSON.stringify({ error: 'Database error', detail: message }), {
+	} catch {
+		return new Response(JSON.stringify({ error: 'Database error' }), {
 			status: 500,
 			headers: { 'Content-Type': 'application/json' }
 		});

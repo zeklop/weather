@@ -14,13 +14,13 @@
 
 **[Try it live → https://gradus.website](https://gradus.website/)**
 
-A lightweight, high-performance, offline-capable Progressive Web Application (PWA) for weather forecasts inspired by the clean visual density and information hierarchy of modern weather apps. Built with **SvelteKit** (Svelte 5 runes), the open **Open-Meteo API**, and vector **Meteocons**.
+Gradus shows the weather now, an hourly forecast and a 10-day outlook. Saved forecasts stay available offline. The app uses SvelteKit 2, Svelte 5, Open-Meteo and Meteocons.
 
 | Home | Forecast | Favorites | Settings |
 | --- | --- | --- | --- |
 | ![Home screen](screenshots/gradus-main.png) | ![Forecast](screenshots/gradus-forecast.png) | ![Favorites](screenshots/gradus-favs.png) | ![Settings](screenshots/gradus-settings.png) |
 
-Engineered as a cross-platform Progressive Web Application (PWA). It provides an excellent standalone experience on **iOS Safari**, **Android (Chrome)**, and **Desktop environments (Mac, Windows)** via Chrome, where it can be installed as a native-like app. It is completely static (zero server-side runtime footprint), with resilient offline caching, and deployable to **GitHub Pages** or any static web server.
+You can install Gradus on your phone or desktop. The frontend runs on any static host. Background push notifications and the optional statistics dashboard use a separate Cloudflare Worker and D1.
 
 ---
 
@@ -30,22 +30,22 @@ Engineered as a cross-platform Progressive Web Application (PWA). It provides an
 - **Interactive Hour Scrubber:** Select any hour on the hourly rail to temporarily preview conditions in the hero block with an instant `✕ Now` reset button.
 - **Native Mobile Pull-to-Refresh:** Smooth gesture with resistance, haptic feedback (`vibrate`), and animated status pill to refresh forecasts on the fly.
 - **Astronomy (Sun & Moon):** Dynamic SVG sun arc with sunset/sunrise countdown and polar day/night handling, plus Moon Phase with illumination % and days to next full/new moon (hemisphere-aware).
-- **Detailed Air Quality & Pollen:** European AQI score, individual pollutant gauges (PM2.5, PM10, NO₂, SO₂, O₃, CO) with WHO 24h targets, and 6 pollen species under a collapsible accordion.
+- **Air quality and pollen** — European AQI and hourly estimates for six pollutants. Pollen data is shown where available.
 - **Coastal Water Temperature:** Sea surface temperature and wave height for coastal cities (Open-Meteo Marine API with negative caching for inland locations).
 - **Home Screen Layout Customization:** Rearrange sections using up/down controls or toggle visibility in Settings.
 - **Expanded Weather Metrics:** UV index, humidity, dew point, and air quality index in a dedicated details card.
-- **Near-Term Precipitation Heuristic:** Deterministic 2-hour rain/snow probability heuristic based on hourly data with direct map link, plus an interactive 24-hour precipitation SVG chart.
-- **Hourly Forecast Rail:** Smooth horizontal scrolling forecast («Now» + 24+ hours) with current-hour highlighting, day/night weather icons, and precipitation probability badges.
+- **Precipitation** — The next two hourly intervals and a 24-hour chart. An end time such as 13:00 describes the preceding hour. The forecast cannot pinpoint when rain will start.
+- **Hourly forecast** — Scroll through 24 hours and select a time to see the details.
 - **10-Day Forecast:** Daily summary on Home and detailed breakdown on the `/forecast/` page.
 - **City Search & Geocoding:** Powered by Open-Meteo Geocoding API (300 ms debounce, queries starting at 2 characters, up to 8 results with region/country, automatic request cancellation, localized queries).
 - **Favorites:** Fast local storage of favourite locations (`localStorage`), quick switching, and cached temperature previews on `/favorites/`.
 - **Settings:** City selection, GPS geolocation request, last updated status, theme (System / Light / Dark), language switcher (English / Russian), section customizer, weather alerts configuration, server push alerts toggle, and iOS installation guidance.
-- **Bilingual Interface (i18n):** English by default with instant Russian switch; localized WMO descriptions, units, compass points, and date/time formatting.
-- **Smart Weather Alerts & Background Web Push:** In-app alerts when the tab is active, plus autonomous background Web Push delivery via lightweight Cloudflare Workers + D1 for locked/closed devices (iOS 16.4+ standalone / Android / Desktop) with quiet hours, rate limiting, and 3-hour cooldown.
-- **Privacy-First Analytics Dashboard (`/stats/`):** 100% anonymous telemetry with token-protected management — device platform and language breakdowns, active installations over 7 days, a 30-day activity chart (app opens vs dispatched alerts), a push onboarding funnel (installs → opt-ins → live subscriptions), alert type breakdown, subscription health metrics (stale / auto-removed / never-alerted), top subscriber cities, and alert history. The admin token persists in `localStorage` until explicitly locked.
-- **Dynamic Favicon & App Badging:** Live temperature rendered in the browser tab favicon (Canvas API) and Home Screen icon badge via `navigator.setAppBadge` (iOS 16.4+ standalone / Android).
+- **Languages and units** — English and Russian. Initial units follow your browser locale. Adjust them in Settings.
+- **Weather alerts** — Choose notifications while the app is open, background alerts, or both. The channels share rain, frost, severe weather and quiet hour settings. Quiet hours run from 23:00 to 07:00 in the selected city. Critical alerts can still come through.
+- **Statistics** — With the Worker configured, Gradus records a random browser ID, platform, language and time once per UTC day. You can turn this off in Settings. Background push uses a separate subscription with the selected place, rounded coordinates, time zone and delivery details. The Worker cleans up usage events after 90 days and alert history after 30 days. The admin panel at `/stats/` counts active browsers and subscriptions separately. New sessions save the admin token on the device only if requested.
+- **Temperature icons** — The tab icon shows temperature in your chosen unit. The optional app badge shows positive whole numbers only.
 - **Platform-Specific PWA Prompts & Onboarding:** Native 1-click install banner on Android (`beforeinstallprompt`), top banner with animated step-by-step instructions for iOS Safari, and smart push alert onboarding banner on first standalone launch.
-- **Interactive Radar Map:** MapLibre GL JS map on `/map/` with RainViewer precipitation radar animation (past + forecast frames) and layer switching. For cities in Russia and Belarus, the map link is automatically omitted because the provider (RainViewer / MeteoLab) unilaterally stopped collecting and serving radar data for these regions.
+- **Radar map** — Gradus loads MapLibre when you open `/map/`. The map and radar imagery require a connection. Map links are hidden for cities in Russia and Belarus.
 - **Offline Mode & Caching:** Two-layer cache (in-memory `Map` + versioned `localStorage` with LRU eviction, 8-city cap, and 1 MB budget), SWR strategy (fresh < 15 min, stale < 6 hours, offline fallback with timestamp).
 - **Vector Icons:** High-quality SVG Meteocons with dynamic day/night switching based on wall-time solar calculations (sunrise/sunset).
 
@@ -69,7 +69,7 @@ Engineered as a cross-platform Progressive Web Application (PWA). It provides an
 ## Local Development
 
 ### Requirements
-- Node.js 22+ (see `.nvmrc`)
+- Node.js 22.13 or later (the Worker integration tests use `node:sqlite`)
 - npm 10+
 
 ### Start Dev Server
@@ -90,10 +90,10 @@ npm run dev -- --open
 ## Quality Assurance & Building
 
 ```bash
-# Typecheck TypeScript and Svelte diagnostics
+# Check Svelte diagnostics and TypeScript for the frontend and Worker
 npm run check
 
-# Run Vitest test suites (37 suites, 360+ tests)
+# Run Vitest, including SQLite integration tests
 npm test
 
 # Verify PWA icon dimensions and maskable safe-zone invariant (radius <= 0.4 * size)
@@ -138,7 +138,7 @@ npm run build
 
 ### 3. VPS / Static Web Server (Caddy)
 
-Since the app is 100% static, no Node.js runtime is required on the server. A production-ready [`Caddyfile`](Caddyfile) is included in the repository.
+The frontend only needs a static file server. See the example [Caddyfile](Caddyfile).
 
 ### 4. Optional Serverless Push & Analytics Backend (Cloudflare Workers + D1)
 
@@ -149,7 +149,7 @@ cd serverless
 npx wrangler login
 # Create D1 database, then paste the printed database_id into wrangler.toml
 npx wrangler d1 create weather_pwa
-# Execute schema migrations (on the remote database, not local)
+# Initialize a new remote database. Existing tables need separate migrations.
 npx wrangler d1 execute weather_pwa --remote --file=schema.sql
 # Generate VAPID keypair (raw base64url format is supported as-is)
 npx web-push generate-vapid-keys
@@ -172,7 +172,7 @@ Then build the frontend with `PUBLIC_PUSH_WORKER_URL` and `PUBLIC_VAPID_KEY` env
 2. Tap the **Share** button (box with an upward arrow in the bottom toolbar).
 3. Scroll down and select **«Add to Home Screen»**.
 4. Tap **«Add»** in the top right corner.
-5. Launch the app from your Home Screen — the icon is named **«Gradus»** — for a native standalone fullscreen experience with offline support. On iOS 16.4+ the icon also shows a live temperature badge (enable in Settings).
+5. Open **Gradus** from your Home Screen. In Settings, you can enable the temperature badge on supported devices.
 
 ---
 

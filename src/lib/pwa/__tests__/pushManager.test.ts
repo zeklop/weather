@@ -62,6 +62,30 @@ describe('Client PushManager & PWA Utilities', () => {
 		expect(subResult.error).toContain('not configured');
 	});
 
+	it('syncs only the latest preferences and reports a rejected unsubscribe', async () => {
+		const unsubscribe = vi.fn();
+		const subscription = { unsubscribe, toJSON: () => ({ endpoint: 'fixture', keys: { auth: 'test', p256dh: 'test' } }) };
+		const pushManager = { getSubscription: async () => subscription };
+		vi.stubGlobal('navigator', { serviceWorker: { ready: Promise.resolve({ pushManager }) } });
+		vi.stubGlobal('window', { PushManager: {}, Notification: {} });
+		const post = vi.fn().mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false });
+		vi.stubGlobal('fetch', post);
+		memoryStore['weather:pushSubscribed'] = 'true';
+		try {
+			const client = new PushManagerClient({ workerUrl: '/test' });
+			const place = { id: 'a', name: 'A', latitude: 0, longitude: 0, timezone: 'UTC' };
+			const flags = { rain: false, freeze: true, severe: true, quietHours: false };
+			await Promise.all([client.syncLocation(place), client.syncLocation({ ...place, name: 'B' }, 'ru', 'mph', flags)]);
+			expect(post).toHaveBeenCalledOnce();
+			expect(JSON.parse(post.mock.calls[0][1].body)).toMatchObject({ city_name: 'B', alert_types: flags, wind_unit: 'mph' });
+			expect(await client.unsubscribe()).toBe(false);
+			expect(unsubscribe).not.toHaveBeenCalled();
+			expect(client.confirmed).toBe(true);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('detects platform correctly based on navigator', () => {
 		const platform = detectPlatform();
 		expect(['ios', 'android', 'desktop']).toContain(platform);
