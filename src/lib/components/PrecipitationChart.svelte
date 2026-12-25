@@ -148,7 +148,7 @@
 			{#if activePoint}
 				<div
 					class="chart-tooltip"
-					style="left: clamp(62px, {activePoint.x}px, 100% - 62px);"
+					style="left: clamp(min(6rem, 50%), {activePoint.x}px, max(50%, 100% - 6rem));"
 					role="tooltip"
 				>
 					<span class="tooltip-time">{formatHour(activePoint.hour.time)}</span>
@@ -170,8 +170,8 @@
 						<stop offset="100%" stop-color="#3B82F6" stop-opacity="0.02" />
 					</linearGradient>
 					<linearGradient id="precip-bar-grad" x1="0" y1="0" x2="0" y2="1">
-						<stop offset="0%" stop-color="#60A5FA" stop-opacity="0.6" />
-						<stop offset="100%" stop-color="#3B82F6" stop-opacity="0.2" />
+						<stop offset="0%" stop-color="#229a94" stop-opacity="0.85" />
+						<stop offset="100%" stop-color="#229a94" stop-opacity="0.4" />
 					</linearGradient>
 				</defs>
 
@@ -251,7 +251,7 @@
 						class="precip-curve"
 						d={chartData.linePath}
 						fill="none"
-						stroke="#3B82F6"
+						stroke="var(--accent-strong)"
 						stroke-width="2.5"
 						stroke-linecap="round"
 						stroke-linejoin="round"
@@ -327,7 +327,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		font-size: 15px;
+		font-size: 1.0625rem;
 		font-weight: 600;
 		color: var(--text-primary);
 	}
@@ -339,10 +339,11 @@
 	}
 
 	.chart-legend {
+		flex-wrap: wrap;
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		font-size: 11.5px;
+		font-size: .78rem;
 		color: var(--text-secondary);
 	}
 
@@ -359,11 +360,11 @@
 	}
 
 	.prob-dot {
-		background: #3b82f6;
+		background: var(--accent-strong);
 	}
 
 	.mm-dot {
-		background: #93c5fd;
+		background: #229a94;
 		border-radius: 2px;
 	}
 
@@ -381,6 +382,7 @@
 		position: relative;
 		width: 100%;
 		height: 165px;
+		margin-top: 2.4rem; /* Reserve the readout above the plot, clear of the legend. */
 	}
 
 	.chart-svg {
@@ -447,7 +449,7 @@
 
 	.chart-tooltip {
 		position: absolute;
-		top: 0;
+		top: -5px;
 		transform: translate(-50%, -100%);
 		display: flex;
 		align-items: center;
@@ -456,7 +458,7 @@
 		background: rgba(17, 24, 39, 0.88);
 		color: #ffffff;
 		border-radius: 6px;
-		font-size: 11.5px;
+		font-size: .78rem;
 		font-weight: 500;
 		pointer-events: none;
 		white-space: nowrap;

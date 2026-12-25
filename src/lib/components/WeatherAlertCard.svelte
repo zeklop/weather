@@ -88,7 +88,8 @@
 		align-items: flex-start;
 		gap: var(--space-3);
 		padding: var(--space-3) var(--space-4);
-		border-radius: var(--radius-control);
+		border-radius: var(--radius-card);
+		box-shadow: inset 5px 0 currentColor;
 		transition: transform 0.2s ease, opacity 0.2s ease;
 		animation: slideIn 0.25s ease-out;
 		position: relative;
@@ -126,7 +127,7 @@
 	:global([data-theme='dark']) .alert-card.severe {
 		background: rgba(239, 68, 68, 0.15);
 		border-color: rgba(239, 68, 68, 0.35);
-		color: #f87171;
+		color: #ffaaa7;
 	}
 
 	.alert-icon-wrap {
@@ -135,7 +136,7 @@
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
-		border-radius: 8px;
+		border-radius: 50%;
 		margin-top: 2px;
 	}
 
@@ -156,7 +157,7 @@
 
 	:global([data-theme='dark']) .severe .alert-icon-wrap {
 		background: rgba(239, 68, 68, 0.25);
-		color: #f87171;
+		color: #ffaaa7;
 	}
 
 	.alert-icon {
@@ -191,7 +192,7 @@
 		border: none;
 		background: transparent;
 		color: currentColor;
-		opacity: 0.65;
+		opacity: 0.9;
 		border-radius: calc(var(--radius-control) - 4px);
 		margin-left: auto;
 		cursor: pointer;

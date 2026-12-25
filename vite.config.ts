@@ -56,9 +56,9 @@ export default defineConfig(({ mode }) => {
 					description: 'Weather and forecast up to 10 days',
 					lang: 'en',
 					display: 'standalone',
-					orientation: 'portrait-primary',
-					background_color: '#F5F7FA',
-					theme_color: '#F5F7FA',
+					orientation: 'any',
+					background_color: '#dceaf5',
+					theme_color: '#dceaf5',
 					// Base-safe per design doc: URL_BASE = PUBLIC_BASE_PATH + '/'.
 					start_url: urlBase,
 					scope: urlBase,
@@ -85,6 +85,8 @@ export default defineConfig(({ mode }) => {
 					// Exact precached home URL (vite.base is normalized to end with '/', matching the
 					// home precache entry); offline navigation to unknown URLs serves the app shell.
 					navigateFallback: urlBase,
+					// Both forecast views share the same prerendered document.
+					ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^view$/],
 					runtimeCaching: [
 						{
 							// Same-origin static assets (precache already covers build assets;

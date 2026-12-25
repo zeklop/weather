@@ -158,7 +158,7 @@
 			document.documentElement.setAttribute('data-theme', resolvedTheme);
 			const metaTheme = document.querySelector('meta[name="theme-color"]');
 			if (metaTheme) {
-				metaTheme.setAttribute('content', resolvedTheme === 'dark' ? '#0B0F19' : '#F3F5F8');
+				metaTheme.setAttribute('content', resolvedTheme === 'dark' ? '#152b42' : '#dceaf5');
 			}
 		}
 
@@ -209,6 +209,7 @@
 	const navItems = $derived([
 		{ href: '/', route: '/', label: t('nav.home', lang), icon: 'home' },
 		{ href: '/forecast/', route: '/forecast', label: t('nav.forecast', lang), icon: 'forecast' },
+		{ href: '/map/', route: '/map', label: t('nav.map', lang), icon: 'map' },
 		{ href: '/favorites/', route: '/favorites', label: t('nav.favorites', lang), icon: 'star' },
 		{ href: '/settings/', route: '/settings', label: t('nav.settings', lang), icon: 'settings' }
 	]);
@@ -268,7 +269,7 @@
 	<header class="app-header">
 		<div class="container">
 			<div class="header-row">
-				<a class="app-title" href="{base}/favorites/">{mounted ? displayName : '…'}</a>
+				<a class="app-title" title={displayName} href="{base}/favorites/">{mounted ? displayName : '…'}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2" fill="none"><path d="m3 6 5 5 5-5"/></svg></a>
 				<div class="header-actions">
 					<button
 						class="icon-btn"
@@ -353,6 +354,7 @@
 
 <nav class="bottom-nav" aria-label={t('nav.ariaLabel', lang)}>
 	<div class="container nav-inner">
+		<div class="brand"><img src="{base}/icons/app/icon-180.png" alt="" width="40" height="40" />Gradus</div>
 		{#each navItems as item}
 			<a
 				class="nav-item"
@@ -404,6 +406,10 @@
 			<path d="M12 18h.01" />
 			<path d="M16 18h.01" />
 		</svg>
+	{:else if name === 'map'}
+		<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
+			<path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/>
+		</svg>
 	{:else if name === 'star'}
 		<svg
 			class="nav-icon"
@@ -441,6 +447,9 @@
 <style>
 	.shell {
 		min-height: 100dvh;
+		margin-left: var(--side);
+		padding-left: env(safe-area-inset-left);
+		padding-right: env(safe-area-inset-right);
 		display: flex;
 		flex-direction: column;
 		max-width: 100%;
@@ -449,7 +458,7 @@
 
 	.container {
 		width: 100%;
-		max-width: 860px;
+		max-width: var(--content);
 		margin-inline: auto;
 		padding-inline: var(--space-4);
 		min-width: 0;
@@ -459,13 +468,21 @@
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		padding-top: env(safe-area-inset-top);
-		background: var(--nav-bg);
-		-webkit-backdrop-filter: blur(16px) saturate(1.4);
-		backdrop-filter: blur(16px) saturate(1.4);
-		border-bottom: 1px solid var(--divider);
-		max-width: 100%;
+		padding-top: calc(10px + env(safe-area-inset-top));
+		padding-bottom: 6px;
+		background: linear-gradient(var(--bg-page-top) 35%, transparent);
 	}
+
+	.app-title, .header-actions, .bottom-nav {
+		background: var(--nav-bg);
+		box-shadow: var(--floating-shadow);
+		border-radius: 32px;
+		-webkit-backdrop-filter: blur(24px) saturate(1.5);
+		backdrop-filter: blur(24px) saturate(1.5);
+	}
+
+	.app-title { padding: 0 15px; }
+	.app-title svg { margin-left: 6px; color: var(--accent-strong); }
 
 	.header-row {
 		display: flex;
@@ -477,7 +494,7 @@
 	}
 
 	.app-title {
-		font-size: 20px;
+		font-size: 1.125rem;
 		font-weight: 600;
 		letter-spacing: -0.01em;
 		line-height: 44px;
@@ -489,14 +506,10 @@
 		text-decoration: none;
 	}
 
-	:global(:root) {
-		--nav-height: 58px;
-	}
-
 	.header-actions {
 		display: flex;
 		align-items: center;
-		gap: var(--space-1);
+		gap: 0;
 		flex-shrink: 0;
 	}
 
@@ -508,7 +521,7 @@
 		border: none;
 		border-radius: var(--radius-control);
 		background: transparent;
-		color: var(--text-secondary);
+		color: var(--text-primary);
 	}
 
 	.icon-btn:disabled {
@@ -541,7 +554,7 @@
 	.app-main {
 		flex: 1;
 		width: 100%;
-		max-width: 860px;
+		max-width: var(--content);
 		margin-inline: auto;
 		padding: var(--space-3) var(--space-4) calc(var(--nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 24px);
 		min-width: 0;
@@ -559,51 +572,81 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
-		padding-bottom: calc(var(--nav-height, 64px) + env(safe-area-inset-bottom, 0px));
+		padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
 	}
 
 	.bottom-nav {
 		position: fixed;
-		bottom: 0;
-		left: 0;
-		right: 0;
+		bottom: calc(10px + env(safe-area-inset-bottom));
+		inset-inline: 8px;
 		z-index: 20;
-		padding-bottom: env(safe-area-inset-bottom);
-		background: var(--nav-bg);
-		-webkit-backdrop-filter: blur(16px) saturate(1.4);
-		backdrop-filter: blur(16px) saturate(1.4);
-		border-top: 1px solid var(--divider);
-		max-width: 100%;
+		max-width: 520px;
+		margin: auto;
+		padding: 5px;
 	}
-
-	.nav-inner {
-		display: flex;
-		height: var(--nav-height);
-		min-width: 0;
-	}
-
+	.nav-inner { display: flex; padding: 0; }
+	.brand { display: none; }
 	.nav-item {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 2px;
-		min-height: 44px;
+		gap: 3px;
+		min-height: 54px;
 		color: var(--text-secondary);
 		text-decoration: none;
-		font-size: 11px;
+		font-size: clamp(10px, 2.85vw, 12px);
+		font-weight: 550;
 		line-height: 1.2;
 		min-width: 0;
+		border-radius: 27px;
+		transition: background .18s;
 	}
-
+	.nav-label { overflow-wrap: anywhere; }
 	.nav-item.active {
 		color: var(--accent-strong);
-		font-weight: 600;
+		background: var(--tint);
+		font-weight: 700;
 	}
-
-	.nav-icon {
-		width: 24px;
-		height: 24px;
+	.nav-icon { width: 23px; height: 23px; stroke-width: 1.8; }
+	.active .nav-icon { stroke-width: 2.25; }
+	@media (hover: hover) {
+		.nav-item:not(.active):hover, .icon-btn:hover { background: var(--divider); }
+	}
+	@media (max-height: 490px) and (orientation: landscape) {
+		.nav-item { flex-direction: row; gap: 5px; min-height: 44px; }
+		.app-header { position: static; padding-top: max(4px, env(safe-area-inset-top)); }
+		.app-main { padding-top: 2px; }
+	}
+	@media (min-width: 960px) {
+		.bottom-nav {
+			inset: 20px auto 20px 16px;
+			width: calc(var(--side) - 16px);
+			padding: 12px;
+			border-radius: 26px;
+			overflow: auto;
+		}
+		.nav-inner { flex-direction: column; gap: 5px; }
+		.brand {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			margin: 8px 10px 24px;
+			font-size: 1.45rem;
+			font-weight: 700;
+			letter-spacing: -.04em;
+		}
+		.brand img { border-radius: 11px; }
+		.nav-item {
+			flex-direction: row;
+			justify-content: start;
+			padding-inline: 14px;
+			min-height: 46px;
+			font-size: 1rem;
+			gap: 12px;
+			border-radius: 15px;
+		}
+		.app-header { padding-top: 20px; }
 	}
 </style>

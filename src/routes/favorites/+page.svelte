@@ -244,7 +244,7 @@
 	}
 </script>
 
-<h1 class="sr-only">{t('favorites.title', lang)}</h1>
+<h1 class="page-heading">{t('favorites.title', lang)}</h1>
 
 {#if !mounted}
 	<div class="card list" aria-busy="true">
@@ -278,12 +278,12 @@
 		<button class="primary-btn" type="button" onclick={() => openSearch({ addToFavorites: true })}>{t('favorites.addCity', lang)}</button>
 	</div>
 {:else}
-	<div class="card list" aria-busy={busy}>
+	<div class="list cities" aria-busy={busy}>
 		{#each list as { loc, row }, i (loc.id)}
 			{@const sub = subLabel(loc)}
 			{@const visual = row?.entry ? getWeatherVisual(row.entry.payload.current.weatherCode, lang) : null}
 			{@const dragging = dragFrom === i}
-			<div class="fav-row" class:dragging style:order={previewOrders[i]}>
+			<div class="fav-row card" class:here={loc.id === location.current.id} class:dragging style:order={previewOrders[i]}>
 				<button
 					class="fav-handle"
 					type="button"
@@ -303,13 +303,12 @@
 				</button>
 				<button class="fav-main" type="button" onclick={() => select(loc)}>
 					<div class="fav-icon">
-						<WeatherIcon name={row?.entry ? rowIconName(row.entry) : 'cloudy'} size={28} />
-						{#if visual}
-							<span class="sr-only">{visual.label}</span>
-						{/if}
+						<WeatherIcon name={row?.entry ? rowIconName(row.entry) : 'cloudy'} size={42} />
+
 					</div>
 					<span class="fav-info">
 						<span class="fav-name">{loc.name}</span>
+						{#if visual}<span class="conditions">{visual.label}</span>{/if}
 						{#if sub !== ''}
 							<span class="fav-sub">{sub}</span>
 						{/if}
@@ -387,18 +386,18 @@
 		display: flex;
 		align-items: center;
 		flex-shrink: 0;
-		border-bottom: 1px solid var(--divider);
+		padding: 10px 4px;
 	}
 
-	.fav-row:last-child {
-		border-bottom: none;
-	}
+	.cities { padding: 0; gap: 12px; }
+	.here { background: var(--tint); box-shadow: inset 0 0 0 2px var(--accent-strong); }
+	.conditions { color: var(--text-secondary); font-size: .86rem; }
 
 	.fav-main {
 		flex: 1;
 		min-width: 0;
 		display: grid;
-		grid-template-columns: 28px minmax(0, 1fr) auto;
+		grid-template-columns: 42px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: var(--space-3);
 		min-height: 56px;
@@ -454,8 +453,8 @@
 	.fav-icon {
 		display: grid;
 		place-items: center;
-		width: 28px;
-		height: 28px;
+		width: 42px;
+		height: 42px;
 		flex-shrink: 0;
 	}
 
@@ -468,8 +467,8 @@
 
 	.fav-name {
 		display: -webkit-box; /* clamp to 2 lines: full name beats ellipsis */
-		font-size: 15px;
-		font-weight: 500;
+		font-size: 1.12rem;
+		font-weight: 650;
 		line-height: 1.25;
 		overflow: hidden;
 		overflow-wrap: break-word;
@@ -496,8 +495,8 @@
 	}
 
 	.fav-temp {
-		font-size: 17px;
-		font-weight: 600;
+		font-size: 1.7rem;
+		font-weight: 550;
 	}
 
 	.fav-time {
@@ -547,10 +546,10 @@
 		width: 100%;
 		min-height: 48px;
 		padding: 0 var(--space-4);
-		border: 1px dashed var(--divider);
-		border-radius: var(--radius-control);
-		background: var(--bg-card);
-		color: var(--accent-strong);
+		border: none;
+		border-radius: 26px;
+		background: var(--accent);
+		color: white;
 		font-size: 15px;
 		font-weight: 600;
 		cursor: pointer;
@@ -588,8 +587,8 @@
 	}
 
 	.state-title {
-		font-size: 17px;
-		font-weight: 600;
+		font-size: 1.7rem;
+		font-weight: 550;
 	}
 
 	.state-text {
@@ -671,4 +670,17 @@
 		width: 44px;
 		height: 14px;
 	}
+
+	@media (max-width: 480px) {
+		.fav-main { gap: 4px; grid-template-columns: 1fr auto; }
+		.fav-icon { grid-area: 1 / 2; justify-self: end; }
+		.fav-info { grid-area: 1 / 1 / 3; }
+		.fav-name { display: block; font-size: 1.05rem; }
+		.fav-side { grid-area: 2 / 2; }
+		.fav-temp { font-size: 1.4rem; line-height: 1; }
+	}
+	@media (min-width: 760px) {
+		.actions-wrapper { max-width: 260px; margin: 20px auto; }
+	}
+
 </style>

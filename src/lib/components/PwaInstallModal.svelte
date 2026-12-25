@@ -224,7 +224,7 @@
 	.scrim {
 		position: absolute;
 		inset: 0;
-		background: rgba(16, 24, 40, 0.45);
+		background: var(--scrim-bg);
 		-webkit-backdrop-filter: blur(4px);
 		backdrop-filter: blur(4px);
 	}
@@ -233,6 +233,8 @@
 		position: relative;
 		width: 100%;
 		max-width: 480px;
+		max-height: 92dvh;
+		overflow-y: auto;
 		background: var(--bg-card);
 		border: 1px solid var(--divider);
 		border-bottom: none;
@@ -261,15 +263,15 @@
 
 	.modal-title {
 		margin: 0;
-		font-size: 18px;
+		font-size: 1.25rem;
 		font-weight: 600;
 		letter-spacing: -0.01em;
 		color: var(--text-primary);
 	}
 
 	.close-btn {
-		width: 36px;
-		height: 36px;
+		flex: 0 0 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
 		border: none;
@@ -356,7 +358,7 @@
 		min-height: 44px;
 		border: none;
 		border-radius: var(--radius-control);
-		background: var(--accent-strong);
+		background: var(--accent);
 		color: #fff;
 		font-size: 15px;
 		font-weight: 600;

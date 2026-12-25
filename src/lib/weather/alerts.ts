@@ -132,19 +132,19 @@ export function evaluateWeatherAlerts(
 				if (lang === 'ru') {
 					message =
 						gustVal >= 15
-							? `Штормовое предупреждение: гроза с порывами ветра до ${windText(maxGust)}`
-							: `Штормовое предупреждение: гроза`;
+							? `Гроза с порывами ветра до ${windText(maxGust)}`
+							: `Гроза`;
 				} else {
 					message =
 						gustVal >= 15
-							? `Severe alert: Thunderstorm with gusts up to ${windText(maxGust)}`
-							: `Severe alert: Thunderstorm`;
+							? `Thunderstorm with gusts up to ${windText(maxGust)}`
+							: `Thunderstorm`;
 				}
 			} else if (activeCode === 75 || activeCode === 86) {
 				message =
 					lang === 'ru'
-						? `Штормовое предупреждение: сильный снегопад`
-						: `Severe alert: Heavy snowfall`;
+						? `Сильный снегопад`
+						: `Heavy snowfall`;
 			} else {
 				const gust = maxGust >= 18 && maxGust > maxWind;
 				const speed = windText(gust ? maxGust : maxWind);

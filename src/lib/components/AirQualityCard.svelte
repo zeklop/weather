@@ -38,13 +38,13 @@
 	});
 
 	// Pollutants list definition
-	const pollutantList: Array<{ key: keyof Pollutants; unit: string; isCo?: boolean }> = [
-		{ key: 'pm2_5', unit: 'µg/m³' },
-		{ key: 'pm10', unit: 'µg/m³' },
-		{ key: 'nitrogenDioxide', unit: 'µg/m³' },
-		{ key: 'ozone', unit: 'µg/m³' },
-		{ key: 'sulphurDioxide', unit: 'µg/m³' },
-		{ key: 'carbonMonoxide', unit: 'mg/m³', isCo: true }
+	const pollutantList: Array<{ key: keyof Pollutants; isCo?: boolean }> = [
+		{ key: 'pm2_5' },
+		{ key: 'pm10' },
+		{ key: 'nitrogenDioxide' },
+		{ key: 'ozone' },
+		{ key: 'sulphurDioxide' },
+		{ key: 'carbonMonoxide', isCo: true }
 	];
 
 	// Pollen plants list
@@ -57,11 +57,11 @@
 		{ key: 'olive' }
 	];
 
-	function formatPollutantValue(key: keyof Pollutants, val: number | null, isCo?: boolean): string {
+	function formatPollutantValue(val: number | null, isCo?: boolean): string {
 		if (val === null) return '—';
 		if (isCo) {
 			// API returns µg/m³, display in mg/m³ (e.g. 250 µg/m³ -> 0.3 mg/m³)
-			return (val / 1000).toFixed(1);
+			return (val / 1000).toFixed(1).replace('.', lang === 'ru' ? ',' : '.');
 		}
 		return Math.round(val).toString();
 	}
@@ -145,7 +145,7 @@
 							<div class="p-info">
 								<span class="p-name">{t(`airQualityDetails.${p.key}`, lang)}</span>
 								<span class="p-val">
-									{formatPollutantValue(p.key, val, p.isCo)} <span class="p-unit">{p.unit}</span>
+									{formatPollutantValue(val, p.isCo)} <span class="p-unit">{p.isCo ? (lang === 'ru' ? 'мг/м³' : 'mg/m³') : (lang === 'ru' ? 'мкг/м³' : 'µg/m³')}</span>
 								</span>
 							</div>
 							{#if pCat}
@@ -174,7 +174,7 @@
 							{@const polCat = getPollenCategory(pVal)}
 							<div class="pollen-cell">
 								<span class="pollen-name">{t(`airQualityDetails.${pl.key}`, lang)}</span>
-								<span class="pollen-count">{pVal !== null ? Math.round(pVal) : '—'} <span class="p-unit">/m³</span></span>
+								<span class="pollen-count">{pVal !== null ? Math.round(pVal) : '—'} <span class="p-unit">{lang === 'ru' ? '/м³' : '/m³'}</span></span>
 								{#if polCat}
 									<span class="badge {getMetricBadgeClass(polCat)}">
 										{t(`airQualityDetails.${polCat}`, lang)}
@@ -196,6 +196,7 @@
 
 <style>
 	.air-quality-card {
+		container-type: inline-size;
 		background: var(--bg-card);
 		border-radius: var(--radius-card);
 		box-shadow: var(--card-shadow);
@@ -203,10 +204,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		border: 1px solid var(--border);
+		min-width: 0;
 	}
 
 	.card-top {
+		flex-wrap: wrap;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -214,22 +216,22 @@
 	}
 
 	.header-left {
+		flex: 1 1 150px;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
 	}
 
 	.section-title {
-		font-size: 0.8125rem;
+		font-size: 1.0625rem;
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--text-secondary);
+		letter-spacing: -.018em;
+		color: var(--text-primary);
 		margin: 0;
 	}
 
 	.subtitle {
-		font-size: 0.6875rem;
+		font-size: .775rem;
 		color: var(--text-secondary);
 	}
 
@@ -244,7 +246,7 @@
 	}
 
 	.aqi-num {
-		font-size: 1.125rem;
+		font-size: 1.5rem;
 		font-weight: 700;
 		color: var(--text-primary);
 	}
@@ -323,9 +325,9 @@
 		align-items: center;
 		justify-content: space-between;
 		width: 100%;
-		background: var(--bg-card);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-control);
+		background: var(--tint);
+		border: none;
+		border-radius: 22px;
 		padding: 8px 12px;
 		font-size: 0.75rem;
 		font-weight: 600;
@@ -339,7 +341,7 @@
 	}
 
 	.chevron {
-		font-size: 0.625rem;
+		font-size: .73rem;
 		transition: transform 0.2s ease;
 		color: var(--text-secondary);
 	}
@@ -381,7 +383,7 @@
 		gap: var(--space-2);
 	}
 
-	@media (max-width: 480px) {
+	@container (max-width: 420px) {
 		.pollutants-grid {
 			grid-template-columns: 1fr;
 		}
@@ -403,7 +405,7 @@
 	}
 
 	.p-name {
-		font-size: 0.6875rem;
+		font-size: .775rem;
 		color: var(--text-secondary);
 	}
 
@@ -414,13 +416,13 @@
 	}
 
 	.p-unit {
-		font-size: 0.625rem;
+		font-size: .73rem;
 		font-weight: 400;
 		color: var(--text-secondary);
 	}
 
 	.who-note {
-		font-size: 0.625rem;
+		font-size: .73rem;
 		color: var(--text-secondary);
 		margin-top: var(--space-2);
 	}
@@ -434,7 +436,7 @@
 	}
 
 	.pollen-status-note.green {
-		color: #10b981;
+		color: #006447;
 		font-weight: 500;
 	}
 
@@ -455,7 +457,7 @@
 	}
 
 	.pollen-name {
-		font-size: 0.6875rem;
+		font-size: .775rem;
 		font-weight: 600;
 		color: var(--text-primary);
 	}
@@ -467,7 +469,7 @@
 	}
 
 	.badge {
-		font-size: 0.625rem;
+		font-size: .73rem;
 		font-weight: 700;
 		padding: 1px 6px;
 		border-radius: 6px;
@@ -476,12 +478,16 @@
 
 	.badge-good {
 		background: rgba(16, 185, 129, 0.15);
-		color: #10b981;
+		color: #006447;
+	}
+
+	:global([data-theme='dark']) .badge-good, :global([data-theme='dark']) .pollen-status-note.green {
+		color: #71edbf;
 	}
 
 	.badge-mod {
 		background: rgba(234, 179, 8, 0.18);
-		color: #b45309;
+		color: #844108;
 	}
 
 	:global([data-theme='dark']) .badge-mod {
@@ -490,7 +496,7 @@
 
 	.badge-high {
 		background: rgba(249, 115, 22, 0.18);
-		color: #c2410c;
+		color: #913207;
 	}
 
 	:global([data-theme='dark']) .badge-high {
@@ -503,7 +509,7 @@
 	}
 
 	:global([data-theme='dark']) .badge-danger {
-		color: #f87171;
+		color: #ffacab;
 	}
 
 	.sr-only {

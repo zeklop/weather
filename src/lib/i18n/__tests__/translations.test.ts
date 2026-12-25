@@ -118,9 +118,9 @@ describe('translations dictionary parity', () => {
 describe('t() translation helper', () => {
 	it('translates simple dot-notated keys in en by default', () => {
 		expect(t('app.title')).toBe('Gradus');
-		expect(t('nav.home')).toBe('Home');
+		expect(t('nav.home')).toBe('Now');
 		expect(t('nav.forecast')).toBe('Forecast');
-		expect(t('nav.favorites')).toBe('Favorites');
+		expect(t('nav.favorites')).toBe('Cities');
 		expect(t('nav.settings')).toBe('Settings');
 		expect(t('map.title')).toBe('Map');
 		expect(t('settings.theme')).toBe('Theme');
@@ -131,9 +131,9 @@ describe('t() translation helper', () => {
 
 	it('translates simple dot-notated keys in ru when specified', () => {
 		expect(t('app.title', 'ru')).toBe('Градус');
-		expect(t('nav.home', 'ru')).toBe('Главная');
+		expect(t('nav.home', 'ru')).toBe('Сейчас');
 		expect(t('nav.forecast', 'ru')).toBe('Прогноз');
-		expect(t('nav.favorites', 'ru')).toBe('Избранное');
+		expect(t('nav.favorites', 'ru')).toBe('Города');
 		expect(t('nav.settings', 'ru')).toBe('Настройки');
 		expect(t('map.title', 'ru')).toBe('Карта');
 		expect(t('settings.theme', 'ru')).toBe('Тема');

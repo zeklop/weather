@@ -6,6 +6,7 @@
 	import { getLocationStore } from '$lib/stores/location.svelte';
 	import { getDetailedAirQuality } from '$lib/api/airQuality';
 	import { t } from '$lib/i18n';
+	import Landscape from '$lib/components/Landscape.svelte';
 	import WeatherIcon from '$lib/components/WeatherIcon.svelte';
 	import WeatherAlertCard from '$lib/components/WeatherAlertCard.svelte';
 	import PrecipitationChart from '$lib/components/PrecipitationChart.svelte';
@@ -181,6 +182,9 @@
 		const start = todayIdx + 1;
 		return payload.daily.slice(start, start + 7);
 	});
+
+	const coldest = $derived(Math.min(...previewDays.map(d => d.temperatureMin)));
+	const hottest = $derived(Math.max(...previewDays.map(d => d.temperatureMax)));
 
 	// Deterministic heuristic over hourly data (§13.3) — no invented nowcasting:
 	// window is the next 2 full hours; card hidden when the window has no
@@ -359,6 +363,7 @@
 			{#if settings.visibleSections[secId] !== false}
 				{#if secId === 'hero'}
 					<div class="hero">
+						<Landscape day={activeDayNight} code={activeHour?.weatherCode ?? payload.current.weatherCode} />
 						{#if activeHour && nowIso}
 							{@const isTomorrow = activeHour.time.slice(0, 10) !== nowIso.slice(0, 10)}
 							<div class="scrubber-badge">
@@ -377,16 +382,12 @@
 							</div>
 						{/if}
 
-						<div class="hero-main">
-							<div class="hero-left">
-								<div class="hero-temp" class:triple={formatTemp(activeTemp).length > 4}>{formatTemp(activeTemp)}<span class="hero-unit">{settings.tempUnit === 'fahrenheit' ? 'F' : 'C'}</span></div>
-								<div class="hero-label">{activeVisual.label}</div>
-								<div class="hero-feels">{t('home.feelsLike', lang, { temp: formatTemp(activeApparent) })}</div>
-							</div>
-							<div class="hero-icon">
-								<WeatherIcon name={iconName(activeVisual, activeDayNight)} size={108} />
-							</div>
+						<div class="hero-temp" class:triple={formatTemp(activeTemp).length > 4}>{formatTemp(activeTemp)}<span class="hero-unit">{settings.tempUnit === 'fahrenheit' ? 'F' : 'C'}</span></div>
+						<div class="hero-label">
+							<WeatherIcon name={iconName(activeVisual, activeDayNight)} size={40} />
+							{activeVisual.label}
 						</div>
+						<div class="hero-feels">{t('home.feelsLike', lang, { temp: formatTemp(activeApparent) })}</div>
 						<div class="hero-secondary">
 							<span>{t('home.wind', lang, { speed: formatWindSpeed(activeWindSpeed, lang), dir: formatWindDirection(activeWindDir, lang) })}</span>
 							{#if !activeHour}
@@ -453,6 +454,7 @@
 				{:else if secId === 'hourlyRail'}
 					{#if !isExpired && railHours.length > 0}
 						<div class="card rail">
+							<h2>{t('home.hourlyForecast', lang)}</h2>
 							<div class="rail-scroll" role="group" aria-label={t('home.hourlyForecast', lang)}>
 								{#each railHours as h, i}
 									{@const current = isCurrentHour && i === 0}
@@ -533,6 +535,7 @@
 				{:else if secId === 'dailyForecast'}
 					{#if previewDays.length > 0}
 						<div class="card daily">
+							<h2>{t('sections.dailyForecast', lang)}</h2>
 							{#each previewDays as d}
 								{@const dv = getWeatherVisual(d.weatherCode, lang)}
 								<div class="day-row">
@@ -546,11 +549,17 @@
 											{d.precipitationProbabilityMax}%<span class="sr-only"> {t('home.precipProbability', lang)}</span>
 										{/if}
 									</span>
-									<span class="day-high">{formatTemp(d.temperatureMax)}</span>
-									<span class="day-low">{formatTemp(d.temperatureMin)}</span>
+									<span class="day-low"><span class="sr-only">{t('forecast.nightMin', lang)} </span>{formatTemp(d.temperatureMin)}</span>
+									<div class="range" aria-hidden="true">
+										{#if hottest > coldest}
+											<div style:left={(d.temperatureMin - coldest) / (hottest - coldest) * 100 + '%'}
+												style:right={(hottest - d.temperatureMax) / (hottest - coldest) * 100 + '%'}></div>
+										{/if}
+									</div>
+									<span class="day-high"><span class="sr-only">{t('forecast.dayMax', lang)} </span>{formatTemp(d.temperatureMax)}</span>
 								</div>
 							{/each}
-							<a class="daily-link" href={base + '/forecast/'}>{t('home.forecast10Days', lang)}</a>
+							<a class="daily-link" href={base + '/forecast/?view=daily'}>{t('home.forecast10Days', lang)}</a>
 						</div>
 					{/if}
 				{/if}
@@ -616,6 +625,7 @@
 	}
 
 	.sk-card {
+		overflow: hidden;
 		padding: var(--space-4);
 	}
 
@@ -626,7 +636,7 @@
 	}
 
 	.sk-cell {
-		flex: 0 0 56px;
+		flex: 0 0 60px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -692,7 +702,7 @@
 		padding: 0 var(--space-4);
 		border: none;
 		border-radius: var(--radius-control);
-		background: #2563eb;
+		background: var(--accent);
 		color: #fff;
 		font-size: 14px;
 		font-weight: 600;
@@ -704,9 +714,18 @@
 
 	/* ---------- hero ---------- */
 	.hero {
-		padding: var(--space-2) 0 0;
-		max-width: 100%;
+		position: relative;
+		isolation: isolate;
+		border-radius: calc(var(--radius-card) + 4px);
+		overflow: hidden;
+		background: var(--bg-card);
+		padding: var(--space-5);
+		color: white;
+		text-shadow: 0 1px 5px #0e294c85;
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
 	}
 
 	.scrubber-badge {
@@ -714,30 +733,23 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
-		background: rgba(59, 130, 246, 0.12);
-		border: 1px solid var(--accent);
+		background: #102e4c;
 		border-radius: var(--radius-control);
-		padding: 4px 12px;
+		padding-inline: 12px;
 		margin-bottom: var(--space-3);
 		animation: fadeIn 0.2s ease;
-	}
-
-	:global([data-theme='dark']) .scrubber-badge {
-		background: rgba(59, 130, 246, 0.2);
-		border-color: var(--accent-strong);
 	}
 
 	.scrubber-label {
 		font-size: 13px;
 		font-weight: 600;
-		color: var(--accent-strong);
 	}
 
 	.scrubber-reset-btn {
 		min-height: 44px;
 		background: none;
 		border: none;
-		color: var(--accent-strong);
+		color: inherit;
 		font-size: 13px;
 		font-weight: 700;
 		cursor: pointer;
@@ -761,84 +773,77 @@
 		}
 	}
 
-	.hero-main {
+	.hero-temp {
+		font-size: clamp(60px, 19vw, 5.6rem);
+		font-weight: 350;
+		line-height: 1;
+		letter-spacing: -.055em;
+	}
+	.hero-temp.triple { font-size: clamp(3rem, 14vw, 4.5rem); }
+	.hero-unit { font-size: .34em; font-weight: 500; vertical-align: top; line-height: 1.65; }
+	.hero-label {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		min-width: 0;
-	}
-
-	@media (min-width: 768px) {
-		.hero {
-			padding: var(--space-4) 0 var(--space-2);
-		}
-
-		.home:has(> .hero + .precip) {
-			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-			align-items: center;
-		}
-		.home:has(> .hero + .precip) > :global(*) { grid-column: 1 / -1; }
-		.home:has(> .hero + .precip) > .hero { grid-column: 1; }
-		.home:has(> .hero + .precip) > .precip { grid-column: 2; }
-
-		.hero-main {
-			justify-content: flex-start;
-			gap: var(--space-3);
-		}
-	}
-
-	.hero-left {
-		min-width: 0;
-	}
-
-	.hero-temp.triple { font-size: clamp(36px, 12vw, 60px); }
-	.hero-unit { font-size: 0.42em; vertical-align: top; line-height: 1.4; }
-	.metric-heading { grid-column: 1 / -1; font-size: 14px; }
-
-	.hero-temp {
-		font-size: clamp(44px, 15vw, 72px);
-		white-space: nowrap;
+		line-height: 1.12;
+		font-size: 1.2rem;
 		font-weight: 600;
-		line-height: 1;
-		letter-spacing: -0.02em;
+		margin-left: -5px;
+		gap: 4px;
 	}
-
-	.hero-label {
-		font-size: 17px;
-		font-weight: 500;
-		margin-top: var(--space-1);
-	}
-
-	.hero-feels {
-		color: var(--text-secondary);
-		font-size: 15px;
-		margin-top: 2px;
-	}
-
-	.hero-icon {
-		display: grid;
-		place-items: center;
-		flex-shrink: 0;
-	}
-
+	.hero-feels { font-size: .96rem; }
 	.hero-secondary {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-4);
-		color: var(--text-secondary);
-		font-size: 14px;
-		margin-top: var(--space-4);
-		min-width: 0;
+		gap: 4px 14px;
+		font-size: .84rem;
+		font-weight: 500;
+		margin-top: 24px;
 	}
-
+	.metric-heading { grid-column: 1 / -1; padding: 10px 16px; background: var(--bg-card); }
+	h2 {
+		font-size: 1.0625rem;
+		letter-spacing: -.018em;
+		margin: 4px 0 10px;
+	}
+	.rail h2 { margin-inline: var(--space-4); }
+	.range {
+		background: var(--divider);
+		height: 6px;
+		border-radius: 6px;
+		position: relative;
+	}
+	.range div {
+		position: absolute;
+		height: 100%;
+		min-width: 3px;
+		background: linear-gradient(90deg, #39a5e8, #55c5bb, #f8b555);
+		border-radius: inherit;
+	}
+	@media (min-width: 760px) {
+		.home {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 16px;
+		}
+		.home > :global(*) { grid-column: 1 / -1; }
+		.home .hero:has(+ .precip + .rail), .home .daily:has(+ :global(.chart-card + .metrics)) {
+			grid-column: 1;
+			grid-row: span 2;
+		}
+		.hero + .precip:has(+ .rail), .hero + .precip + .rail,
+		.daily + :global(.chart-card:has(+ .metrics)), .daily + :global(.chart-card + .metrics) {
+			grid-column: 2;
+		}
+		.home :global(.air-quality-card:has(+ .astronomy-card)),
+		.home :global(.air-quality-card + .astronomy-card) { grid-column: auto; }
+		.hero { padding: 30px; }
+	}
 	.marine-section {
 		display: flex;
 	}
 
 	/* ---------- near-term precipitation card ---------- */
 	.precip {
-		padding: var(--space-4);
+		padding: 14px var(--space-4);
 		text-decoration: none;
 		color: inherit;
 		display: block;
@@ -872,7 +877,7 @@
 	}
 
 	.precip-text {
-		font-size: 15px;
+		font-size: 1rem;
 		margin-top: 2px;
 	}
 
@@ -900,7 +905,7 @@
 	}
 
 	.metric-value {
-		font-size: 19px;
+		font-size: 1.6rem;
 		font-weight: 600;
 	}
 
@@ -919,12 +924,14 @@
 		max-width: 100%;
 		-webkit-overflow-scrolling: touch;
 		scroll-snap-type: x proximity;
+		scroll-padding-inline: var(--space-4);
+		padding-block: 4px;
 		padding-inline: var(--space-4);
-		scrollbar-width: none;
+		scrollbar-width: thin;
 	}
 
 	.rail-scroll::-webkit-scrollbar {
-		display: none;
+		height: 5px;
 	}
 
 	.rail-date-divider {
@@ -955,7 +962,7 @@
 	}
 
 	.rail-cell {
-		flex: 0 0 56px;
+		flex: 0 0 60px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -968,11 +975,13 @@
 		color: inherit;
 		cursor: pointer;
 		font: inherit;
-		transition: background 0.15s ease, border-color 0.15s ease;
+		transition: transform .15s ease;
 	}
 
+	.rail-cell:active { transform: scale(.96); }
+
 	.rail-cell.current {
-		background: rgba(59, 130, 246, 0.1);
+		background: var(--tint);
 	}
 
 	.rail-cell.selected {
@@ -1035,7 +1044,7 @@
 	}
 
 	.today-temps {
-		font-size: 15px;
+		font-size: 1rem;
 		margin-top: 2px;
 	}
 
@@ -1052,10 +1061,10 @@
 
 	.day-row {
 		display: grid;
-		grid-template-columns: minmax(50px, 80px) 32px minmax(36px, 1fr) auto auto;
+		grid-template-columns: minmax(44px, 1fr) 32px 38px auto minmax(26px, 1.2fr) auto;
 		align-items: center;
-		gap: var(--space-3);
-		min-height: 40px;
+		gap: 6px;
+		min-height: 48px;
 		border-bottom: 1px solid var(--divider);
 		min-width: 0;
 	}
@@ -1092,14 +1101,14 @@
 	.day-high {
 		font-size: 15px;
 		font-weight: 600;
-		min-width: 44px;
+		min-width: 36px;
 		text-align: right;
 	}
 
 	.day-low {
 		font-size: 15px;
 		color: var(--text-secondary);
-		min-width: 44px;
+		min-width: 36px;
 		text-align: right;
 	}
 

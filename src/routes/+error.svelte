@@ -43,7 +43,8 @@
 	}
 
 	.state-code {
-		font-size: 48px;
+		font-size: 4.5rem;
+		letter-spacing: -.06em;
 		font-weight: 700;
 		color: var(--accent-strong);
 		line-height: 1;
@@ -51,7 +52,7 @@
 	}
 
 	.state-title {
-		font-size: 17px;
+		font-size: 1.32rem;
 		font-weight: 600;
 		margin: 0;
 	}
@@ -70,7 +71,7 @@
 		min-height: 44px;
 		padding: 0 var(--space-4);
 		border: none;
-		border-radius: var(--radius-control);
+		border-radius: 24px;
 		background: var(--accent);
 		color: #fff;
 		font-size: 14px;

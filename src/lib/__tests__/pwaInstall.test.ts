@@ -150,10 +150,10 @@ describe('PWA install utilities', () => {
 	describe('PWA i18n translation coverage for Phase 2.4', () => {
 		it('contains required Android & iOS banner strings in English', () => {
 			expect(t('pwa.bannerAndroidText', 'en')).toBe(
-				'Install Gradus for quick access and offline mode'
+				'Install Gradus to view forecasts offline'
 			);
 			expect(t('pwa.bannerIosText', 'en')).toBe(
-				'Add Gradus to your Home Screen for the best experience'
+				'Add Gradus to your Home Screen'
 			);
 			expect(t('pwa.installBtn', 'en')).toBe('Install');
 			expect(t('pwa.bannerIosAction', 'en')).toBe('How to install');
@@ -162,10 +162,10 @@ describe('PWA install utilities', () => {
 
 		it('contains required Android & iOS banner strings in Russian', () => {
 			expect(t('pwa.bannerAndroidText', 'ru')).toBe(
-				'Установите приложение Градус для быстрого доступа и оффлайн-режима'
+				'Установите Градус, чтобы смотреть прогноз без сети'
 			);
 			expect(t('pwa.bannerIosText', 'ru')).toBe(
-				'Установите на экран «Домой» для удобной работы'
+				'Добавьте Градус на экран «Домой»'
 			);
 			expect(t('pwa.installBtn', 'ru')).toBe('Установить');
 			expect(t('pwa.bannerIosAction', 'ru')).toBe('Как установить');
@@ -179,7 +179,7 @@ describe('PWA install utilities', () => {
 			expect(t('pwa.modalClose', 'en')).toBe('Got it');
 
 			expect(t('pwa.modalStep1', 'ru')).toBe('Нажмите кнопку «Поделиться» в Safari');
-			expect(t('pwa.modalStep2', 'ru')).toBe('Прокрутите меню и выберите «На экран "Домой"»');
+			expect(t('pwa.modalStep2', 'ru')).toBe('Прокрутите меню и выберите «На экран „Домой“»');
 			expect(t('pwa.modalStep3', 'ru')).toBe('Нажмите «Добавить» в правом верхнем углу');
 			expect(t('pwa.modalClose', 'ru')).toBe('Понятно');
 		});

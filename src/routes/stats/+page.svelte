@@ -254,7 +254,7 @@
 <section class="stats-page">
 	<div class="stats-top">
 		<div class="stats-header">
-			<h1 class="page-title">{t('stats.title', lang)}</h1>
+			<h1 class="page-heading">{t('stats.title', lang)}</h1>
 			<p class="page-subtitle">{t('stats.subtitle', lang)}</p>
 		</div>
 		{#if isUnlocked}
@@ -577,7 +577,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
-		max-width: 800px;
+		max-width: var(--content);
 		margin-inline: auto;
 	}
 
@@ -592,19 +592,19 @@
 		min-width: 0;
 	}
 
-	.page-title {
-		font-size: 20px;
-		font-weight: 700;
-		color: var(--text-primary);
-		letter-spacing: -0.02em;
-		margin-bottom: 2px;
+	.page-heading { margin: 0; }
+	.page-subtitle {
+		font-size: .92rem;
+		color: var(--text-secondary);
+		margin: 6px 0 0;
 	}
 
-	.page-subtitle {
-		font-size: 12px;
-		color: var(--text-secondary);
-		line-height: 1.4;
+	.stats-page:has(.auth-card) {
+		max-width: 520px;
+		margin-top: clamp(12px, 7vh, 70px);
+		text-align: center;
 	}
+	.stats-page:has(.auth-card) .stats-top { justify-content: center; }
 
 	.auth-card {
 		padding: var(--space-6) var(--space-4);
@@ -650,7 +650,6 @@
 		min-width: 0;
 		min-height: 44px;
 		flex: 1;
-		height: 40px;
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-control);
 		border: 1px solid var(--divider);
@@ -660,10 +659,10 @@
 	}
 
 	.unlock-btn {
-		height: 40px;
+		min-height: 44px;
 		padding: 0 var(--space-4);
 		border-radius: var(--radius-control);
-		background: #2563eb;
+		background: var(--accent);
 		color: #ffffff;
 		border: none;
 		font-weight: 600;
@@ -714,8 +713,8 @@
 	}
 
 	.tool-icon {
-		width: 14px;
-		height: 14px;
+		width: 20px;
+		height: 20px;
 	}
 
 	.tool-icon.spinning {
@@ -752,7 +751,7 @@
 	}
 
 	.metric-value {
-		font-size: 26px;
+		font-size: 2rem;
 		font-weight: 700;
 		color: var(--text-primary);
 		letter-spacing: -0.02em;
@@ -766,7 +765,7 @@
 		font-size: 15px;
 		font-weight: 600;
 		color: var(--text-primary);
-		margin-bottom: var(--space-3);
+		margin: 0 0 var(--space-3);
 	}
 
 	.section-head {
@@ -795,7 +794,7 @@
 		display: flex;
 		align-items: flex-end;
 		gap: 2px;
-		height: 72px;
+		height: 122px;
 		margin-bottom: var(--space-2);
 	}
 
@@ -1086,4 +1085,32 @@
 		padding: var(--space-2) var(--space-3);
 		border-radius: 8px;
 	}
+
+	.auth-icon-wrap { border-radius: 50%; width: 64px; height: 64px; }
+	.remember, summary { min-height: 44px; }
+	.token-input, .broadcast-field :is(input, textarea, select) {
+		font-size: 1rem;
+		min-height: 44px;
+		background: var(--bg-primary);
+	}
+	.tool-btn { border-radius: 50%; border: none; box-shadow: var(--floating-shadow); }
+	.unlock-btn { border-radius: 24px; font-size: .94rem; }
+	.metric-card:first-child { background: var(--accent); }
+	.metric-card:first-child :is(.metric-label, .metric-value) { color: white; }
+	.section-title { font-size: 1.08rem; }
+	@media (max-width: 600px) {
+		.stats-top .page-heading { font-size: 1.55rem; }
+		.metrics-grid { gap: 0; background: var(--bg-card); border-radius: var(--radius-card); }
+		.metric-card { flex-direction: row; align-items: center; justify-content: space-between; padding-block: 8px; box-shadow: none; }
+		.metric-value { font-size: 1.5rem; }
+		.broadcast-row { flex-direction: column; }
+	}
+	@media (min-width: 840px) {
+		.stats-page:has(.metrics-grid) {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.stats-top, .metrics-grid, .error-banner, .section-card:has(.activity-chart, .broadcast-form) { grid-column: 1 / -1; }
+	}
+
 </style>

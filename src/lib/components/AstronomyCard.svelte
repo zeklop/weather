@@ -227,15 +227,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		border: 1px solid var(--border);
+		min-width: 0;
 	}
 
 	.section-title {
-		font-size: 0.8125rem;
+		font-size: 1.0625rem;
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--text-secondary);
+		letter-spacing: -.018em;
+		color: var(--text-primary);
 		margin: 0;
 	}
 
@@ -252,11 +251,13 @@
 		}
 	}
 
+	.sun-col { background: linear-gradient(color-mix(in srgb, #f8b555 14%, var(--bg-card)), var(--bg-primary)); }
+
 	.astro-col {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		background: var(--bg-primary);
+		background: linear-gradient(var(--tint), var(--bg-primary));
 		border-radius: calc(var(--radius-card) - 4px);
 		padding: var(--space-3);
 		text-align: center;
@@ -270,7 +271,7 @@
 	}
 
 	.astro-tag {
-		font-size: 0.6875rem;
+		font-size: .775rem;
 		font-weight: 500;
 		color: var(--text-secondary);
 	}
@@ -321,9 +322,9 @@
 
 	.astro-countdown {
 		margin-top: var(--space-2);
-		font-size: 0.6875rem;
+		font-size: .775rem;
 		font-weight: 500;
-		color: #f59e0b;
+		color: var(--accent-strong);
 	}
 
 	.moon-visual-wrap {
@@ -370,7 +371,7 @@
 	}
 
 	.moon-event {
-		font-size: 0.6875rem;
+		font-size: .775rem;
 		color: var(--text-secondary);
 	}
 

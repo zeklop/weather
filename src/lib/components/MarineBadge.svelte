@@ -17,13 +17,15 @@
 {#if hasSeaTemp && marine}
 	<div class="marine-badge" data-no-ptr>
 		<div class="marine-pill">
-			<span class="marine-icon" aria-hidden="true">🌊</span>
+			<svg class="marine-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+				<path d="M1 8q3 3 6 0t6 0 6 0 5 0M1 14q3 3 6 0t6 0 6 0 5 0"/>
+			</svg>
 			<span class="marine-temp">
 				{t('marineInfo.waterTemp', lang, { temp: formatTemp(marine.seaTemperature!) })}
 			</span>
 			{#if marine.waveHeight !== null && marine.waveHeight > 0}
 				<span class="marine-waves">
-					· {t('marineInfo.waves', lang, { height: `${marine.waveHeight.toFixed(1)} ${lang === 'ru' ? 'м' : 'm'}` })}
+					· {t('marineInfo.waves', lang, { height: `${marine.waveHeight.toFixed(1).replace('.', lang === 'ru' ? ',' : '.')} ${lang === 'ru' ? 'м' : 'm'}` })}
 				</span>
 			{/if}
 			<span class="coastal-tag">{t('marineInfo.coastal', lang)}</span>
@@ -46,7 +48,8 @@
 		background: rgba(14, 165, 233, 0.12);
 		border: 1px solid rgba(14, 165, 233, 0.35);
 		border-radius: var(--radius-control);
-		padding: 4px 10px;
+		padding: 12px 16px;
+		width: 100%;
 		font-size: 0.8125rem;
 		font-weight: 500;
 		color: var(--text-primary);
@@ -58,7 +61,7 @@
 	}
 
 	.marine-icon {
-		font-size: 0.875rem;
+		color: var(--accent-strong);
 	}
 
 	.marine-temp {
@@ -74,7 +77,8 @@
 		font-size: 0.625rem;
 		text-transform: uppercase;
 		font-weight: 600;
-		color: #0284c7;
+		color: var(--accent-strong);
+		margin-left: auto;
 		background: rgba(14, 165, 233, 0.15);
 		padding: 1px 4px;
 		border-radius: 4px;

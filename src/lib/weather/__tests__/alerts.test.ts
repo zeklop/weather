@@ -189,6 +189,7 @@ describe('evaluateWeatherAlerts - Severe Weather Trigger', () => {
 		expect(severeAlert).toBeDefined();
 		expect(severeAlert?.severity).toBe('severe');
 		expect(severeAlert?.title).toBe('Штормовое предупреждение');
+		expect(severeAlert?.message).toBe('Сильный снегопад');
 	});
 
 	it('triggers severe warning on strong winds (>= 15 m/s or gusts >= 18 m/s)', () => {

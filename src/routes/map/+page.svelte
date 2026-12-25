@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { base } from '$app/paths';
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { getLocationStore } from '$lib/stores/location.svelte';
 	import { isUnnamedLocation } from '$lib/stores/favorites.svelte';
@@ -238,41 +237,7 @@
 </script>
 
 <div class="map-view">
-	<!-- Top Bar Floating Overlay -->
-	<header class="map-topbar">
-		<a class="nav-back-btn" href={base + '/'} aria-label={t('map.toHome', lang)}>
-			<svg
-				class="btn-icon"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2.2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
-			>
-				<path d="m15 18-6-6 6-6" />
-			</svg>
-			<span>{t('map.toHome', lang)}</span>
-		</a>
-
-		<div class="map-city-badge">
-			<svg
-				class="badge-icon"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
-			>
-				<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-				<circle cx="12" cy="10" r="3" />
-			</svg>
-			<span class="city-name">{displayName}</span>
-		</div>
-	</header>
+	<h1 class="map-title">{layerType === 'radar' ? t('map.radar', lang) : t('map.standard', lang)}</h1>
 
 	<!-- Map Container -->
 	<div class="map-container" bind:this={mapContainer}>
@@ -315,6 +280,7 @@
 		<button
 			class="control-btn"
 			class:active={layerType === 'radar'}
+			aria-pressed={layerType === 'radar'}
 			type="button"
 			title={layerType === 'radar' ? t('map.radar', lang) : t('map.standard', lang)}
 			aria-label={t('map.layers', lang)}
@@ -382,7 +348,7 @@
 	</div>
 
 	<!-- Bottom Radar Timeline Player -->
-	<div class="map-player-card" class:initializing={isMapLoading}>
+	<div class="map-player-card" hidden={isMapLoading || (ready && layerType === 'standard')}>
 		{#if radarError}
 			<div class="player-error">
 				<span>{t(ready ? 'map.radarUnavailable' : 'map.unavailable', lang)}</span>
@@ -466,11 +432,10 @@
 				</div>
 
 				<div class="player-status">
-					<span class="status-badge" class:radar-active={layerType === 'radar'}>
+					<span class="status-badge">
 						<span class="status-dot"></span>
 						<span class="status-label">{activeLabel || (isRadarLoading ? t('map.loadingRadar', lang) : '...')}</span>
 					</span>
-					<span class="layer-indicator">{layerType === 'radar' ? t('map.radar', lang) : t('map.standard', lang)}</span>
 				</div>
 			</div>
 
@@ -491,15 +456,7 @@
 				{#if frames.length > 0}
 					<div class="slider-ticks" aria-hidden="true">
 						{#each frames as f, i}
-							<button
-								class="slider-tick"
-								class:active={i === activeFrameIndex}
-								class:nowcast={f.isNowcast}
-								type="button"
-								tabindex="-1"
-								aria-label={formatRadarFrameLabel(f.time, now, lang)}
-								onclick={() => selectFrame(i)}
-							></button>
+							<span class="slider-tick" class:active={i === activeFrameIndex} class:nowcast={f.isNowcast}></span>
 						{/each}
 					</div>
 				{/if}
@@ -513,8 +470,7 @@
 		position: relative;
 		width: 100%;
 		flex: 1;
-		min-height: 480px;
-		max-height: 860px;
+		min-height: 382px;
 		border-radius: var(--radius-card);
 		overflow: hidden;
 		background: var(--bg-card);
@@ -522,76 +478,18 @@
 		box-shadow: var(--card-shadow);
 	}
 
-	.map-topbar {
+	.map-title {
 		position: absolute;
-		top: var(--space-3);
-		left: var(--space-3);
-		right: var(--space-3);
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-		z-index: 10;
+		top: 12px;
+		left: 12px;
+		margin: 0;
+		z-index: 4;
+		padding: 10px 18px;
+		font-size: 1rem;
+		border-radius: 24px;
+		background: var(--nav-bg);
+		box-shadow: var(--floating-shadow);
 		pointer-events: none;
-	}
-
-	.nav-back-btn {
-		pointer-events: auto;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 38px;
-		padding: 0 var(--space-3);
-		background: rgba(255, 255, 255, 0.92);
-		color: var(--text-primary);
-		border-radius: var(--radius-control);
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-		font-size: 13.5px;
-		font-weight: 600;
-		text-decoration: none;
-		backdrop-filter: blur(8px);
-		-webkit-backdrop-filter: blur(8px);
-		transition: opacity 0.15s ease, transform 0.15s ease;
-	}
-
-	:global([data-theme='dark']) .nav-back-btn {
-		background: rgba(30, 41, 59, 0.92);
-		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-	}
-
-	.nav-back-btn:active {
-		transform: scale(0.97);
-		opacity: 0.85;
-	}
-
-	.map-city-badge {
-		pointer-events: auto;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 38px;
-		padding: 0 var(--space-3);
-		background: rgba(255, 255, 255, 0.92);
-		color: var(--text-primary);
-		border-radius: var(--radius-control);
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-		font-size: 13.5px;
-		font-weight: 600;
-		backdrop-filter: blur(8px);
-		-webkit-backdrop-filter: blur(8px);
-	}
-
-	:global([data-theme='dark']) .map-city-badge {
-		background: rgba(30, 41, 59, 0.92);
-		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-	}
-
-	.badge-icon {
-		width: 16px;
-		height: 16px;
-		color: var(--accent);
 	}
 
 	/* Absolute fill instead of height:100% — the parent's height comes from
@@ -618,7 +516,7 @@
 		width: 32px;
 		height: 32px;
 		border: 3px solid var(--divider);
-		border-top-color: var(--accent);
+		border-top-color: var(--accent-strong);
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
 	}
@@ -636,7 +534,7 @@
 
 	.map-floating-controls {
 		position: absolute;
-		top: calc(var(--space-3) + 48px);
+		top: var(--space-3);
 		right: var(--space-3);
 		display: flex;
 		flex-direction: column;
@@ -647,19 +545,14 @@
 	.zoom-group {
 		display: flex;
 		flex-direction: column;
-		background: rgba(255, 255, 255, 0.92);
+		background: var(--nav-bg);
 		border-radius: var(--radius-control);
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+		box-shadow: var(--floating-shadow);
 		overflow: hidden;
 		backdrop-filter: blur(8px);
 		-webkit-backdrop-filter: blur(8px);
 	}
 
-	:global([data-theme='dark']) .zoom-group {
-		background: rgba(30, 41, 59, 0.92);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-	}
 
 	.control-btn {
 		width: 44px;
@@ -667,33 +560,22 @@
 		display: grid;
 		place-items: center;
 		border: none;
-		background: rgba(255, 255, 255, 0.92);
+		background: var(--nav-bg);
 		color: var(--text-primary);
 		border-radius: var(--radius-control);
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+		box-shadow: var(--floating-shadow);
 		cursor: pointer;
 		backdrop-filter: blur(8px);
 		-webkit-backdrop-filter: blur(8px);
 		transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
 	}
 
-	:global([data-theme='dark']) .control-btn {
-		background: rgba(30, 41, 59, 0.92);
-		color: var(--text-primary);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-	}
 
 	.control-btn.active {
 		background: var(--accent);
 		color: #ffffff;
 	}
 
-	:global([data-theme='dark']) .control-btn.active {
-		background: var(--accent);
-		color: #ffffff;
-		border-color: var(--accent-strong);
-	}
 
 	.control-btn:active {
 		transform: scale(0.95);
@@ -714,7 +596,6 @@
 	}
 
 	/* Bottom Player Card */
-	.map-player-card.initializing { display: none; }
 
 	.map-player-card {
 		position: absolute;
@@ -722,27 +603,23 @@
 		bottom: 36px;
 		left: var(--space-3);
 		right: var(--space-3);
-		background: rgba(255, 255, 255, 0.94);
+		background: var(--nav-bg);
 		border-radius: var(--radius-card);
 		padding: var(--space-3) var(--space-4);
-		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+		box-shadow: var(--floating-shadow);
 		backdrop-filter: blur(12px);
 		-webkit-backdrop-filter: blur(12px);
 		z-index: 10;
-		border: 1px solid rgba(255, 255, 255, 0.6);
+		max-width: 470px;
+		margin-inline: auto;
 	}
 
-	:global([data-theme='dark']) .map-player-card {
-		background: rgba(30, 41, 59, 0.94);
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-	}
 
 	.player-top {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		margin-bottom: var(--space-2);
+		flex-wrap: wrap;
 	}
 
 	.player-playback {
@@ -752,8 +629,8 @@
 	}
 
 	.play-btn {
-		width: 40px;
-		height: 40px;
+		width: 44px;
+		height: 44px;
 		border-radius: 50%;
 		border: none;
 		background: var(--accent);
@@ -827,7 +704,7 @@
 		gap: 6px;
 		padding: 2px 8px;
 		background: rgba(59, 130, 246, 0.12);
-		color: var(--accent);
+		color: var(--accent-strong);
 		border-radius: 12px;
 		font-size: 13px;
 		font-weight: 600;
@@ -838,11 +715,6 @@
 		height: 6px;
 		border-radius: 50%;
 		background: var(--accent);
-	}
-
-	.layer-indicator {
-		font-size: 11px;
-		color: var(--text-secondary);
 	}
 
 	.player-slider-wrap {
@@ -856,10 +728,8 @@
 		-webkit-appearance: none;
 		appearance: none;
 		width: 100%;
-		height: 6px;
-		border-radius: 3px;
-		background: var(--divider);
-		outline: none;
+		height: 44px;
+		background: linear-gradient(var(--border), var(--border)) center / 100% 5px no-repeat;
 		cursor: pointer;
 		margin: 0;
 		z-index: 2;
@@ -895,7 +765,8 @@
 	.slider-ticks {
 		display: flex;
 		justify-content: space-between;
-		padding: 4px 6px 0;
+		margin: -11px 6px 4px;
+		pointer-events: none;
 	}
 
 	.slider-tick {
@@ -928,11 +799,12 @@
 	}
 
 	.retry-btn {
+		min-height: 44px;
 		padding: 4px 12px;
 		border-radius: var(--radius-control);
 		border: 1px solid var(--border);
 		background: var(--bg-card);
-		color: var(--accent);
+		color: var(--accent-strong);
 		font-size: 13px;
 		font-weight: 600;
 		cursor: pointer;
@@ -980,4 +852,26 @@
 			opacity: 0;
 		}
 	}
+
+	.map-floating-controls > .control-btn { border-radius: 50%; }
+	.zoom-group { border-radius: 22px; }
+	@media (max-height: 560px) and (orientation: landscape) {
+		.map-view { min-height: 230px; }
+		.map-floating-controls { flex-direction: row; right: auto; left: 12px; }
+		.zoom-group { flex-direction: row; }
+		.map-player-card {
+			padding: 6px 10px;
+			bottom: 32px;
+			right: 16px;
+			left: auto;
+			width: min(320px, 45%);
+		}
+		.player-playback { gap: 2px; }
+		.map-title { left: auto; right: 12px; }
+	}
+	@media (max-width: 360px) {
+		.player-playback { gap: 2px; }
+		.map-player-card { left: 6px; right: 6px; padding-inline: 8px; }
+	}
+
 </style>

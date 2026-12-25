@@ -154,14 +154,12 @@
 
 <style>
 	.pwa-banner {
-		position: sticky;
-		top: env(safe-area-inset-top, 0px);
-		z-index: 25;
 		background: var(--bg-card);
-		-webkit-backdrop-filter: blur(16px) saturate(1.4);
-		backdrop-filter: blur(16px) saturate(1.4);
-		border-bottom: 1px solid var(--divider);
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+		border-radius: var(--radius-card);
+		margin: 8px auto 0;
+		width: calc(100% - var(--space-4) * 2);
+		max-width: 760px;
+		box-shadow: var(--card-shadow);
 		animation: fadeIn 0.2s ease-out;
 	}
 
@@ -221,11 +219,11 @@
 	}
 
 	.action-btn {
-		min-height: 36px;
+		min-height: 44px;
 		padding: 0 var(--space-3);
 		border: none;
-		border-radius: calc(var(--radius-control) - 4px);
-		background: var(--accent-strong);
+		border-radius: 24px;
+		background: var(--accent);
 		color: #fff;
 		font-size: 13px;
 		font-weight: 600;
@@ -238,12 +236,12 @@
 	}
 
 	.dismiss-btn {
-		width: 36px;
-		height: 36px;
+		width: 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
 		border: none;
-		border-radius: calc(var(--radius-control) - 4px);
+		border-radius: 24px;
 		background: transparent;
 		color: var(--text-secondary);
 	}

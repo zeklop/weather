@@ -115,7 +115,9 @@
 
 <style>
 	.push-banner {
-		margin: var(--space-3) var(--space-4);
+		margin: 8px auto 0;
+		width: calc(100% - 2 * var(--space-4));
+		max-width: 760px;
 		padding: var(--space-3) var(--space-4);
 		background: var(--bg-card);
 		border: 1px solid var(--divider);
@@ -190,9 +192,9 @@
 	}
 
 	.push-btn {
-		min-height: 32px;
+		min-height: 44px;
 		padding: 0 var(--space-3);
-		border-radius: 8px;
+		border-radius: 22px;
 		font-size: 12px;
 		font-weight: 600;
 		cursor: pointer;
@@ -202,7 +204,7 @@
 	}
 
 	.push-btn.primary {
-		background: var(--accent-strong);
+		background: var(--accent);
 		color: #ffffff;
 	}
 
@@ -218,7 +220,7 @@
 
 	@media (max-width: 480px) {
 		.push-banner {
-			margin: var(--space-2) var(--space-3);
+			margin-inline: auto;
 			padding: var(--space-3);
 		}
 

@@ -15,7 +15,7 @@ describe('MarineBadge component', () => {
 		});
 
 		expect(result.html).toContain('Вода в море: +22°');
-		expect(result.html).toContain('Волны: 0.7 м');
+		expect(result.html).toContain('Волны: 0,7 м');
 		expect(result.html).toContain('У побережья');
 	});
 

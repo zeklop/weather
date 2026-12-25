@@ -116,11 +116,12 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		background: var(--bg-card);
+		background: var(--nav-bg);
+		backdrop-filter: blur(20px);
 		border: 1px solid var(--border);
 		border-radius: 24px;
 		padding: 6px 14px;
-		box-shadow: var(--card-shadow-md);
+		box-shadow: var(--floating-shadow);
 	}
 
 	.ptr-icon {
