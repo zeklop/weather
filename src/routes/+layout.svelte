@@ -345,7 +345,10 @@
 	<PushOnboardingBanner />
 
 	<main class="app-main" class:map-page={routeId === '/map'}>
-		{@render children()}
+		<!-- A first-launch city lookup can finish after the map has mounted. -->
+		{#key routeId === '/map' ? location.current.id : null}
+			{@render children()}
+		{/key}
 	</main>
 
 	<SearchSheet />

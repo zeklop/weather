@@ -182,7 +182,11 @@ export interface Translations {
 		recenter: string;
 		zoomIn: string;
 		zoomOut: string;
-		loadingRadar: string;
+		loadingMap: string;
+		precipForecast: string;
+		forecastUnavailable: string;
+		grid: string;
+		perHour: string;
 		radarUnavailable: string;
 		past: string;
 		now: string;
@@ -562,12 +566,16 @@ export const translations: Record<Language, Translations> = {
 			pause: 'Pause',
 			previous: 'Previous frame',
 			next: 'Next frame',
-			timeline: 'Radar timeline',
+			timeline: 'Precipitation timeline',
 			unavailable: 'Could not load the map.',
 			recenter: 'My city',
 			zoomIn: 'Zoom in',
 			zoomOut: 'Zoom out',
-			loadingRadar: 'Loading radar...',
+			loadingMap: 'Loading map…',
+			precipForecast: 'Precipitation forecast',
+			forecastUnavailable: 'Precipitation forecast unavailable',
+			grid: 'GDPS · 15 km',
+			perHour: 'mm/h',
 			radarUnavailable: 'Radar data currently unavailable',
 			past: 'Past',
 			now: 'Now',
@@ -939,18 +947,22 @@ export const translations: Record<Language, Translations> = {
 			title: 'Карта',
 			description: 'Интерактивная карта погоды и осадков',
 			toHome: 'На главную',
-			radar: 'Осадки',
+			radar: 'Радар осадков',
 			standard: 'Схема',
 			play: 'Воспроизвести',
 			pause: 'Пауза',
 			previous: 'Предыдущий кадр',
 			next: 'Следующий кадр',
-			timeline: 'Время на радаре',
+			timeline: 'Время осадков',
 			unavailable: 'Не удалось загрузить карту.',
 			recenter: 'Мой город',
 			zoomIn: 'Увеличить',
 			zoomOut: 'Уменьшить',
-			loadingRadar: 'Загружаем данные радара…',
+			loadingMap: 'Загружаем карту…',
+			precipForecast: 'Прогноз осадков',
+			forecastUnavailable: 'Прогноз осадков недоступен',
+			grid: 'GDPS · 15 км',
+			perHour: 'мм/ч',
 			radarUnavailable: 'Данные радара временно недоступны',
 			past: 'Прошедшие',
 			now: 'Сейчас',

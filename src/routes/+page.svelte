@@ -38,7 +38,6 @@
 	import { formatWindDirection } from '$lib/weather/direction';
 	import { isDay } from '$lib/weather/dayNight';
 	import { hasMeaningfulPrecipitation } from '$lib/weather/chart';
-	import { isRadarSupported } from '$lib/map/rainviewer';
 	import type { DayForecast } from '$lib/types';
 
 	const store = getForecastStore();
@@ -49,7 +48,6 @@
 	const payload = $derived(store.payload);
 	const status = $derived(store.status);
 	const activeAlert = $derived(alertsStore.activeAlert);
-	const radarSupported = $derived(isRadarSupported(location.current));
 
 	// Minute ticker keeps «Сейчас»/current-hour highlight honest while the SPA
 	// stays open across an hour boundary.
@@ -412,22 +410,13 @@
 					{/if}
 				{:else if secId === 'precipHeuristic'}
 					{#if precipCard}
-						{#if radarSupported}
-							<a class="card precip" href={base + '/map/'}>
-								<div class="precip-header">
-									<div class="precip-title">{t('home.next2Hours', lang)}</div>
-									<div class="precip-map-link">{t('home.showOnMap', lang)}</div>
-								</div>
-								<div class="precip-text">{precipCard}</div>
-							</a>
-						{:else}
-							<div class="card precip">
-								<div class="precip-header">
-									<div class="precip-title">{t('home.next2Hours', lang)}</div>
-								</div>
-								<div class="precip-text">{precipCard}</div>
+						<a class="card precip" href={base + '/map/'}>
+							<div class="precip-header">
+								<div class="precip-title">{t('home.next2Hours', lang)}</div>
+								<div class="precip-map-link">{t('home.showOnMap', lang)}</div>
 							</div>
-						{/if}
+							<div class="precip-text">{precipCard}</div>
+						</a>
 					{/if}
 				{:else if secId === 'metrics' && !isExpired}
 					<div class="card metrics" role="group" aria-label={t('home.metricsTitle', lang)}>

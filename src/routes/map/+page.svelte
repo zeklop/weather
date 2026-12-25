@@ -4,8 +4,9 @@
 	import { getLocationStore } from '$lib/stores/location.svelte';
 	import { isUnnamedLocation } from '$lib/stores/favorites.svelte';
 	import { t } from '$lib/i18n';
-	import { createBasemapStyle, updateRadarLayer } from '$lib/map/weatherLayer';
-	import { fetchRainViewerData, formatRadarFrameLabel, type RadarFrame } from '$lib/map/rainviewer';
+	import { createBasemapStyle, updateRadarLayer, RADAR_LAYER_ID, RADAR_SOURCE_ID, OSM_TILES } from '$lib/map/weatherLayer';
+	import { fetchRainViewerData, formatRadarFrameLabel } from '$lib/map/rainviewer';
+	import { forecastFrames, forecastInterval, hasRadarCoverage, type PrecipitationFrame } from '$lib/map/precipitation';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 
 	const settings = getSettingsStore();
@@ -19,14 +20,24 @@
 	let mapInstance: any = $state(null);
 	let markerInstance: any = $state(null);
 
-	let frames = $state<RadarFrame[]>([]);
+	let frames = $state<PrecipitationFrame[]>([]);
 	let activeFrameIndex = $state(0);
 	let isPlaying = $state(false);
-	let layerType = $state<'radar' | 'standard'>('radar');
+	let layerType = $state<'precipitation' | 'standard'>('precipitation');
 
 	let isMapLoading = $state(true);
-	let isRadarLoading = $state(true);
-	let radarError = $state(false);
+	let loadingFrames = $state(true);
+	let overlayError = $state(false);
+	let baseError = $state(false);
+	let loadingTiles = $state(false);
+	// Sample thresholds from the GeoMet RDPA-WXO hourly precipitation legend (mm).
+	const scale = [
+		[0.1, '#97cafd'], [0.5, '#0097fd'], [1, '#002dfd'], [2.5, '#00fd65'],
+		[5, '#00ca00'], [15, '#fdfd32'], [25, '#fd9700'], [50, '#fd0000']
+	] as const;
+	let forecast = $state(false);
+	const cityZoom = $derived(forecast ? 5 : 8);
+	const layerName = $derived(t(forecast ? 'map.precipForecast' : 'map.radar', lang));
 
 	let playTimer: ReturnType<typeof setInterval> | null = null;
 	let destroyed = false;
@@ -34,18 +45,48 @@
 	let lastRequest = 0;
 	let ready = $state(false);
 
-	const activeFrame = $derived<RadarFrame | null>(
+	const activeFrame = $derived<PrecipitationFrame | null>(
 		frames.length > 0 && frames[activeFrameIndex] ? frames[activeFrameIndex]! : null
 	);
 
 	const activeLabel = $derived<string>(
-		activeFrame ? formatRadarFrameLabel(activeFrame.time, now, lang) : ''
+		!activeFrame ? '' : forecast
+			? forecastInterval(activeFrame.time, location.current.timezone)
+			: formatRadarFrameLabel(activeFrame.time, now, lang)
 	);
 
-	function updateMapRadar() {
+	function updateOverlay() {
 		if (!mapInstance || frames.length === 0 || !frames[activeFrameIndex]) return;
 		const frame = frames[activeFrameIndex]!;
-		updateRadarLayer(mapInstance, frame.tileUrl, 0.75, layerType === 'radar');
+		if (overlayError) return;
+		try {
+			updateRadarLayer(mapInstance, frame.tileUrl, 0.75, layerType === 'precipitation', forecast);
+		} catch {
+			failOverlay();
+		}
+	}
+
+	function failOverlay() {
+		pause();
+		overlayError = true;
+		if (mapInstance?.getLayer(RADAR_LAYER_ID)) {
+			mapInstance.setLayoutProperty(RADAR_LAYER_ID, 'visibility', 'none');
+		}
+	}
+
+	function retry() {
+		if (!ready) {
+			void initMap();
+		} else if (baseError) {
+			baseError = false;
+			mapInstance.getSource('basemap').setTiles(OSM_TILES);
+		} else if (activeFrame && mapInstance.getSource(RADAR_SOURCE_ID)) {
+			overlayError = false;
+			mapInstance.getSource(RADAR_SOURCE_ID).setTiles([activeFrame.tileUrl]);
+			updateOverlay();
+		} else {
+			void loadFrames();
+		}
 	}
 
 	function togglePlay() {
@@ -62,9 +103,9 @@
 		if (playTimer) clearInterval(playTimer);
 
 		playTimer = setInterval(() => {
-			if (frames.length === 0) return;
+			if (frames.length === 0 || !mapInstance.areTilesLoaded()) return;
 			activeFrameIndex = (activeFrameIndex + 1) % frames.length;
-			updateMapRadar();
+			updateOverlay();
 		}, 650);
 	}
 
@@ -79,27 +120,31 @@
 	function selectFrame(index: number) {
 		pause();
 		activeFrameIndex = Math.max(0, Math.min(frames.length - 1, index));
-		updateMapRadar();
+		updateOverlay();
 	}
 
 	function nextFrame() {
 		pause();
 		if (frames.length === 0) return;
 		activeFrameIndex = (activeFrameIndex + 1) % frames.length;
-		updateMapRadar();
+		updateOverlay();
 	}
 
 	function prevFrame() {
 		pause();
 		if (frames.length === 0) return;
 		activeFrameIndex = (activeFrameIndex - 1 + frames.length) % frames.length;
-		updateMapRadar();
+		updateOverlay();
 	}
 
 	function toggleLayer() {
 		pause();
-		layerType = layerType === 'radar' ? 'standard' : 'radar';
-		updateMapRadar();
+		layerType = layerType === 'precipitation' ? 'standard' : 'precipitation';
+		if (layerType === 'precipitation' && !overlayError && Date.now() - lastRequest >= 60_000) {
+			void loadFrames();
+			return;
+		}
+		updateOverlay();
 	}
 
 	function zoomIn() {
@@ -114,41 +159,36 @@
 		if (!mapInstance || !location.current) return;
 		mapInstance.flyTo({
 			center: [location.current.longitude, location.current.latitude],
-			zoom: 8,
+			zoom: cityZoom,
 			duration: 400
 		});
 	}
 
-	async function loadRadarData() {
-		if (!ready || destroyed || (lastRequest && isRadarLoading)) return;
+	async function loadFrames() {
+		if (!ready || destroyed || (lastRequest && loadingFrames)) return;
 		lastRequest = Date.now();
-		isRadarLoading = true;
-		radarError = false;
+		loadingFrames = true;
+		overlayError = false;
 		try {
-			const data = await fetchRainViewerData();
+			const next = forecast ? forecastFrames(lastRequest) : (await fetchRainViewerData()).frames;
 			if (destroyed) return;
-			if (data.frames.length > 0) {
-				const selected = activeFrame?.time;
-				const followLatest = selected == null || activeFrameIndex === frames.findLastIndex(f => f.isPast);
-				frames = data.frames;
-				// Start on the latest past frame (fall back to the last frame)
-				const lastPastIdx = frames.findLastIndex((f) => f.isPast);
-				const previous = frames.findIndex(f => f.time === selected);
-				activeFrameIndex = !followLatest && previous >= 0
-					? previous : (lastPastIdx >= 0 ? lastPastIdx : frames.length - 1);
-				updateMapRadar();
-			} else {
-				radarError = true;
-			}
-		} catch {
-			radarError = true;
-		} finally {
-			if (radarError && !destroyed) {
-				pause();
-				if (activeFrame) updateRadarLayer(mapInstance, activeFrame.tileUrl, 0.75, false);
+			if (!next.length) {
 				frames = [];
+				failOverlay();
+				return;
 			}
-			isRadarLoading = false;
+			const selected = activeFrame?.time;
+			const followLatest = !forecast && activeFrameIndex === frames.findLastIndex(f => f.isPast);
+			const previous = next.findIndex(f => f.time === selected);
+			const initial = forecast ? 0 : next.findLastIndex(f => f.isPast);
+			frames = next;
+			activeFrameIndex = !followLatest && previous >= 0
+				? previous : (initial >= 0 ? initial : next.length - 1);
+			updateOverlay();
+		} catch {
+			if (!destroyed) failOverlay();
+		} finally {
+			loadingFrames = false;
 		}
 	}
 
@@ -156,7 +196,11 @@
 		function tick() {
 			if (document.hidden) return pause();
 			now = Date.now();
-			if (now - lastRequest >= 5 * 60_000) void loadRadarData();
+			if (overlayError || layerType === 'standard') return;
+			const refresh = forecast
+				? now >= (frames[0]?.time ?? 0) * 1000
+				: now - lastRequest >= 5 * 60_000;
+			if (refresh) void loadFrames();
 		}
 		const timer = setInterval(tick, 60_000);
 		document.addEventListener('visibilitychange', tick);
@@ -169,11 +213,14 @@
 
 	async function initMap() {
 		isMapLoading = true;
-		radarError = false;
+		overlayError = false;
 		if (!mapContainer) return;
 
 		try {
-			const maplibregl = await import('maplibre-gl');
+			const [maplibregl, covered] = await Promise.all([
+				import('maplibre-gl'), hasRadarCoverage(location.current)
+			]);
+			forecast = !covered;
 			// User navigated away while the chunk was loading — do not mount on a detached container
 			if (destroyed) return;
 
@@ -184,14 +231,28 @@
 				container: mapContainer,
 				style: initialStyle as any,
 				center: [location.current.longitude, location.current.latitude],
-				zoom: 8,
+				zoom: cityZoom,
 				minZoom: 3,
 				maxZoom: 16,
 				attributionControl: false
 			});
 
-			// Add attribution control in bottom-left
-			map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+			map.on('sourcedataloading', (event) => {
+				if (event.sourceId === RADAR_SOURCE_ID) loadingTiles = true;
+			});
+			map.on('idle', () => { loadingTiles = false; });
+			map.on('error', (event) => {
+				if (destroyed || !('sourceId' in event)) return;
+				if (event.sourceId === 'basemap') {
+					pause();
+					baseError = true;
+				} else if (event.sourceId === RADAR_SOURCE_ID && layerType === 'precipitation') {
+					failOverlay();
+				}
+			});
+
+			// Keep credit visible on compact screens too.
+			map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-left');
 
 			// Add location pin marker with pulse styling
 			const markerEl = document.createElement('div');
@@ -213,12 +274,12 @@
 				if (destroyed) return;
 				ready = true;
 				isMapLoading = false;
-				await loadRadarData();
+				await loadFrames();
 			});
 		} catch (err) {
 			console.error('Failed to initialize MapLibre map:', err);
 			isMapLoading = false;
-			radarError = true;
+			overlayError = true;
 		}
 	}
 
@@ -237,14 +298,19 @@
 </script>
 
 <div class="map-view">
-	<h1 class="map-title">{layerType === 'radar' ? t('map.radar', lang) : t('map.standard', lang)}</h1>
+	<h1 class="map-title">
+		{layerType === 'precipitation' ? layerName : t('map.standard', lang)}
+		{#if loadingTiles && !overlayError && !baseError && layerType === 'precipitation'}
+			<span class="spinner" role="status" aria-label={t('map.loadingMap', lang)}></span>
+		{/if}
+	</h1>
 
 	<!-- Map Container -->
 	<div class="map-container" bind:this={mapContainer}>
 		{#if isMapLoading}
 			<div class="map-loading-overlay">
 				<div class="spinner" aria-hidden="true"></div>
-				<span class="loading-text">{t('map.loadingRadar', lang)}</span>
+				<span class="loading-text">{t('map.loadingMap', lang)}</span>
 			</div>
 		{/if}
 	</div>
@@ -279,10 +345,10 @@
 
 		<button
 			class="control-btn"
-			class:active={layerType === 'radar'}
-			aria-pressed={layerType === 'radar'}
+			class:active={layerType === 'precipitation'}
+			aria-pressed={layerType === 'precipitation'}
 			type="button"
-			title={layerType === 'radar' ? t('map.radar', lang) : t('map.standard', lang)}
+			title={layerType === 'precipitation' ? layerName : t('map.standard', lang)}
 			aria-label={t('map.layers', lang)}
 			onclick={toggleLayer}
 		>
@@ -348,11 +414,11 @@
 	</div>
 
 	<!-- Bottom Radar Timeline Player -->
-	<div class="map-player-card" hidden={isMapLoading || (ready && layerType === 'standard')}>
-		{#if radarError}
-			<div class="player-error">
-				<span>{t(ready ? 'map.radarUnavailable' : 'map.unavailable', lang)}</span>
-				<button class="retry-btn" type="button" onclick={() => ready ? loadRadarData() : initMap()}>
+	<div class="map-player-card" hidden={isMapLoading || (ready && !baseError && layerType === 'standard')}>
+		{#if baseError || overlayError}
+			<div class="player-error" role="alert">
+				<span>{t(!ready || baseError ? 'map.unavailable' : forecast ? 'map.forecastUnavailable' : 'map.radarUnavailable', lang)}</span>
+				<button class="retry-btn" type="button" onclick={retry}>
 					{t('home.retry', lang)}
 				</button>
 			</div>
@@ -433,9 +499,10 @@
 
 				<div class="player-status">
 					<span class="status-badge">
-						<span class="status-dot"></span>
-						<span class="status-label">{activeLabel || (isRadarLoading ? t('map.loadingRadar', lang) : '...')}</span>
+						{#if !forecast}<span class="status-dot"></span>{/if}
+						<span class="status-label">{activeLabel || (loadingFrames ? t('map.loadingMap', lang) : '...')}</span>
 					</span>
+					{#if forecast}<small>{t('map.grid', lang)}</small>{/if}
 				</div>
 			</div>
 
@@ -461,6 +528,14 @@
 					</div>
 				{/if}
 			</div>
+			{#if forecast}
+				<div class="scale">
+					{#each scale as [value, color]}
+						<span style:--swatch={color}>{value.toLocaleString(lang)}</span>
+					{/each}
+					{t('map.perHour', lang)}
+				</div>
+			{/if}
 		{/if}
 	</div>
 </div>
@@ -479,6 +554,9 @@
 	}
 
 	.map-title {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		position: absolute;
 		top: 12px;
 		left: 12px;
@@ -520,6 +598,23 @@
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
 	}
+
+	.map-title .spinner {
+		width: 14px;
+		height: 14px;
+		border-width: 2px;
+	}
+
+	.map-container :global(.maplibregl-ctrl-attrib) {
+		margin: 0 0 6px 12px;
+		padding: 0 7px;
+		border-radius: 12px;
+		background: var(--nav-bg);
+		color: var(--text-primary);
+		font-size: 11px;
+	}
+
+	.map-container :global(.maplibregl-ctrl-attrib a) { color: inherit; }
 
 	@keyframes spin {
 		to {
@@ -698,6 +793,12 @@
 		gap: 2px;
 	}
 
+	.player-status small {
+		font-size: 11px;
+		color: var(--text-secondary);
+		margin-inline-end: 6px;
+	}
+
 	.status-badge {
 		display: inline-flex;
 		align-items: center;
@@ -790,6 +891,24 @@
 		background: #10b981;
 	}
 
+	.scale {
+		display: flex;
+		align-items: end;
+		gap: 2px;
+		margin-top: 6px;
+		color: var(--text-secondary);
+		font-size: 11px;
+	}
+
+	.scale span {
+		flex: 1;
+		text-align: center;
+		border-top: 5px solid var(--swatch);
+		padding-top: 3px;
+	}
+
+	.scale span:last-child { margin-inline-end: 4px; }
+
 	.player-error {
 		display: flex;
 		align-items: center;
@@ -871,6 +990,8 @@
 	}
 	@media (max-width: 360px) {
 		.player-playback { gap: 2px; }
+		.status-badge { font-size: 12px; padding-inline: 5px; }
+		.map-title { font-size: 14px; padding-inline: 12px; }
 		.map-player-card { left: 6px; right: 6px; padding-inline: 8px; }
 	}
 

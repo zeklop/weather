@@ -1,34 +1,24 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-	createBasemapStyle,
-	updateRadarLayer,
-	CARTO_LIGHT_TILES,
-	CARTO_DARK_TILES,
-	OSM_TILES
-} from '../weatherLayer';
+import { createBasemapStyle, updateRadarLayer, RADAR_SOURCE_ID } from '../weatherLayer';
 
 describe('weatherLayer style configurations', () => {
-	it('creates light style with CartoDB Voyager tiles by default', () => {
-		const style = createBasemapStyle('light');
+	it.each(['light', 'dark'] as const)('uses public OSM tiles and attribution in %s mode', theme => {
+		const style = createBasemapStyle(theme);
 		expect(style.version).toBe(8);
-		const source = style.sources?.['basemap'] as { type: string; tiles: string[] };
-		expect(source).toBeDefined();
-		expect(source.type).toBe('raster');
-		expect(source.tiles).toEqual(CARTO_LIGHT_TILES);
-		const layer = style.layers?.[0];
-		expect(layer?.id).toBe('basemap-layer');
+		expect(style.sources.basemap?.tiles).toEqual(['https://tile.openstreetmap.org/{z}/{x}/{y}.png']);
+		expect(style.sources.basemap?.attribution).toContain('openstreetmap.org/copyright');
+		expect(style.layers[0]?.paint?.['raster-brightness-max']).toBe(theme === 'dark' ? 0.08 : undefined);
 	});
 
-	it('creates dark style with CartoDB Dark tiles', () => {
-		const style = createBasemapStyle('dark');
-		const source = style.sources?.['basemap'] as { type: string; tiles: string[] };
-		expect(source.tiles).toEqual(CARTO_DARK_TILES);
-	});
-
-	it('supports fallback to OSM tiles', () => {
-		const style = createBasemapStyle('osm');
-		const source = style.sources?.['basemap'] as { type: string; tiles: string[] };
-		expect(source.tiles).toEqual(OSM_TILES);
+	it('overzooms the global forecast grid and credits ECCC', () => {
+		const map = {
+			getSource: vi.fn(), getLayer: vi.fn(), addSource: vi.fn(),
+			addLayer: vi.fn(), removeSource: vi.fn(), removeLayer: vi.fn()
+		};
+		updateRadarLayer(map, 'forecast', 0.75, true, true);
+		expect(map.addSource).toHaveBeenCalledWith(RADAR_SOURCE_ID, expect.objectContaining({
+			tiles: ['forecast'], maxzoom: 4, attribution: expect.stringContaining('ECCC')
+		}));
 	});
 });
 

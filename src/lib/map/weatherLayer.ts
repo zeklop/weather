@@ -1,20 +1,6 @@
 import type { BasemapTheme } from './types';
 import { RADAR_MAX_ZOOM } from './rainviewer';
 
-export const CARTO_LIGHT_TILES = [
-	'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-	'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-	'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-	'https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png'
-];
-
-export const CARTO_DARK_TILES = [
-	'https://a.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png',
-	'https://b.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png',
-	'https://c.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png',
-	'https://d.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png'
-];
-
 export const OSM_TILES = [
 	'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 ];
@@ -44,24 +30,14 @@ export interface MaplibreStyleSpec {
  * Creates a MapLibre raster style specification for the requested theme.
  */
 export function createBasemapStyle(theme: BasemapTheme): MaplibreStyleSpec {
-	let tiles = CARTO_LIGHT_TILES;
-	let attribution = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
-
-	if (theme === 'dark') {
-		tiles = CARTO_DARK_TILES;
-	} else if (theme === 'osm') {
-		tiles = OSM_TILES;
-		attribution = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
-	}
-
 	return {
 		version: 8,
 		sources: {
 			basemap: {
 				type: 'raster',
-				tiles,
+				tiles: OSM_TILES,
 				tileSize: 256,
-				attribution,
+				attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
 				minzoom: 0,
 				maxzoom: 19
 			}
@@ -71,6 +47,13 @@ export function createBasemapStyle(theme: BasemapTheme): MaplibreStyleSpec {
 				id: 'basemap-layer',
 				type: 'raster',
 				source: 'basemap',
+				// Apply the night palette only to the base, preserving precipitation colors.
+				paint: theme === 'dark' ? {
+					'raster-brightness-min': 0.96,
+					'raster-brightness-max': 0.08,
+					'raster-hue-rotate': 180,
+					'raster-saturation': -0.5
+				} : { 'raster-saturation': -0.45 },
 				minzoom: 0,
 				maxzoom: 19
 			}
@@ -82,7 +65,7 @@ export const RADAR_SOURCE_ID = 'rainviewer-radar-source';
 export const RADAR_LAYER_ID = 'rainviewer-radar-layer';
 
 /**
- * Safely adds or updates the RainViewer radar raster layer on a MapLibre map.
+ * Adds or updates the active precipitation layer on a MapLibre map.
  */
 export function updateRadarLayer(
 	map: {
@@ -97,50 +80,48 @@ export function updateRadarLayer(
 	},
 	tileUrl: string,
 	opacity = 0.75,
-	visible = true
+	visible = true,
+	forecast = false
 ): void {
 	if (!map) return;
 
-	try {
-		const source = map.getSource(RADAR_SOURCE_ID);
-		if (source?.setTiles && map.getLayer(RADAR_LAYER_ID) && map.setLayoutProperty) {
-			map.setLayoutProperty(RADAR_LAYER_ID, 'visibility', visible ? 'visible' : 'none');
-			map.setPaintProperty?.(RADAR_LAYER_ID, 'raster-opacity', opacity);
-			if (visible && source.tiles?.[0] !== tileUrl) source.setTiles([tileUrl]);
-			return;
-		}
-		// Recreate the pair if the style was partially replaced.
-		if (map.getLayer(RADAR_LAYER_ID)) {
-			map.removeLayer(RADAR_LAYER_ID);
-		}
-		if (map.getSource(RADAR_SOURCE_ID)) {
-			map.removeSource(RADAR_SOURCE_ID);
-		}
-
-		map.addSource(RADAR_SOURCE_ID, {
-			type: 'raster',
-			tiles: [tileUrl],
-			// 512 px tiles; RainViewer data ends at RADAR_MAX_ZOOM — beyond it
-			// MapLibre overzooms the top-level tiles instead of requesting
-			// placeholder images.
-			tileSize: 512,
-			minzoom: 0,
-			maxzoom: RADAR_MAX_ZOOM
-		});
-
-		map.addLayer({
-			id: RADAR_LAYER_ID,
-			type: 'raster',
-			source: RADAR_SOURCE_ID,
-			layout: {
-				visibility: visible ? 'visible' : 'none'
-			},
-			paint: {
-				'raster-opacity': opacity,
-				'raster-fade-duration': 150
-			}
-		});
-	} catch (e) {
-		console.error('Failed to update radar layer on map:', e);
+	const source = map.getSource(RADAR_SOURCE_ID);
+	if (source?.setTiles && map.getLayer(RADAR_LAYER_ID) && map.setLayoutProperty) {
+		map.setLayoutProperty(RADAR_LAYER_ID, 'visibility', visible ? 'visible' : 'none');
+		map.setPaintProperty?.(RADAR_LAYER_ID, 'raster-opacity', opacity);
+		if (visible && source.tiles?.[0] !== tileUrl) source.setTiles([tileUrl]);
+		return;
 	}
+	// Recreate the pair if the style was partially replaced.
+	if (map.getLayer(RADAR_LAYER_ID)) {
+		map.removeLayer(RADAR_LAYER_ID);
+	}
+	if (map.getSource(RADAR_SOURCE_ID)) {
+		map.removeSource(RADAR_SOURCE_ID);
+	}
+
+	map.addSource(RADAR_SOURCE_ID, {
+		type: 'raster',
+		tiles: [tileUrl],
+		// A z4 tile already samples the 15 km forecast grid at <5 km/pixel.
+		attribution: forecast
+			? '<a href="https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps-geomet/" target="_blank" rel="noopener">ECCC</a>'
+			: '<a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>',
+		tileSize: 512,
+		minzoom: 0,
+		maxzoom: forecast ? 4 : RADAR_MAX_ZOOM
+	});
+
+	map.addLayer({
+		id: RADAR_LAYER_ID,
+		type: 'raster',
+		source: RADAR_SOURCE_ID,
+		layout: {
+			visibility: visible ? 'visible' : 'none'
+		},
+		paint: {
+			'raster-opacity': opacity,
+			'raster-fade-duration': 150
+		}
+	});
 }
