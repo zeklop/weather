@@ -170,6 +170,18 @@
 		}
 	}
 
+	function resetOverlaySource() {
+		if (!mapInstance) return;
+		if (mapInstance.getLayer?.(RADAR_LAYER_ID)) {
+			mapInstance.removeLayer(RADAR_LAYER_ID);
+		}
+		if (mapInstance.getSource?.(RADAR_SOURCE_ID)) {
+			mapInstance.removeSource(RADAR_SOURCE_ID);
+		}
+		appliedTileUrl = '';
+		pendingContentSeen = false;
+	}
+
 	function revertToDisplayedFrame(resetIndex: boolean) {
 		clearFrameTimer();
 		pendingTileUrl = '';
@@ -186,12 +198,7 @@
 			try {
 				// Recreate the source on cancel/timeout so any late in-flight tile fetch
 				// from the cancelled frame cannot overwrite the reverted frame's texture.
-				if (mapInstance.getLayer?.(RADAR_LAYER_ID)) {
-					mapInstance.removeLayer(RADAR_LAYER_ID);
-				}
-				if (mapInstance.getSource?.(RADAR_SOURCE_ID)) {
-					mapInstance.removeSource(RADAR_SOURCE_ID);
-				}
+				resetOverlaySource();
 				updateRadarLayer(
 					mapInstance,
 					loadedTileUrl,
@@ -313,14 +320,16 @@
 		} else if (frameTimedOut && activeFrame) {
 			frameTimedOut = false;
 			pendingTileUrl = '';
-			appliedTileUrl = '';
+			resetOverlaySource();
 			requestFrame(activeFrameIndex);
 		} else if (activeFrame && mapInstance?.getSource(RADAR_SOURCE_ID)) {
 			overlayError = false;
 			frameTimedOut = false;
 			loadedTileUrl = '';
-			appliedTileUrl = '';
 			pendingTileUrl = '';
+			// Recreate the source so MapLibre emits a fresh `content` reload event and
+			// refetches every tile even when source.tiles[0] already matches activeFrame.tileUrl.
+			resetOverlaySource();
 			requestFrame(activeFrameIndex);
 		} else {
 			void loadPrecipitationForCity(location.current);

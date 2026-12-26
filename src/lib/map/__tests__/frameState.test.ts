@@ -116,6 +116,32 @@ describe('map frame state invariants', () => {
 				})
 			).toBe(false);
 		});
+		it('requires a fresh content reload after retry before confirming the recovered frame', () => {
+			// Before resetOverlaySource() fires a new `content` event, a retry must stay unconfirmed.
+			expect(
+				shouldConfirmFrameLoad({
+					styleReady: true,
+					pendingTileUrl: url,
+					appliedTileUrl: url,
+					sourceTileUrl: url,
+					contentSeen: false,
+					isSourceLoaded: true,
+					tilesLoaded: true
+				})
+			).toBe(false);
+			// Once the recreated source emits `content` and finishes fetching all tiles, it confirms.
+			expect(
+				shouldConfirmFrameLoad({
+					styleReady: true,
+					pendingTileUrl: url,
+					appliedTileUrl: url,
+					sourceTileUrl: url,
+					contentSeen: true,
+					isSourceLoaded: true,
+					tilesLoaded: true
+				})
+			).toBe(true);
+		});
 	});
 
 	describe('nextPlayFrameIndex', () => {
