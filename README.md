@@ -26,17 +26,17 @@ You can install Gradus on your phone or desktop. The frontend runs on any static
 
 ## Features
 
-- **Home Screen Hero:** Large temperature display in °C with Unicode minus (`−`), weather conditions, feels-like temperature, wind speed in m/s with 8-point compass direction, and atmospheric pressure in mmHg.
+- **Home Screen Hero:** Large temperature display in °C with Unicode minus (`−`), weather conditions, feels-like temperature, wind speed in m/s with 8-point compass direction, and current humidity. When you scrub to a future hour, the row shows precipitation probability instead of current humidity.
 - **Interactive Hour Scrubber:** Select any hour on the hourly rail to temporarily preview conditions in the hero block with an instant `✕ Now` reset button.
 - **Native Mobile Pull-to-Refresh:** Smooth gesture with resistance, haptic feedback (`vibrate`), and animated status pill to refresh forecasts on the fly.
 - **Astronomy (Sun & Moon):** Dynamic SVG sun arc with sunset/sunrise countdown and polar day/night handling, plus Moon Phase with illumination % and days to next full/new moon (hemisphere-aware).
 - **Air quality and pollen** — European AQI and hourly estimates for six pollutants. Pollen data is shown where available.
 - **Coastal Water Temperature:** Sea surface temperature and wave height for coastal cities (Open-Meteo Marine API with negative caching for inland locations).
 - **Home Screen Layout Customization:** Rearrange sections using up/down controls or toggle visibility in Settings.
-- **Expanded Weather Metrics:** UV index, humidity, dew point, and air quality index in a dedicated details card.
+- **Sea-Level Pressure:** Dedicated card showing the current reading (mmHg, hPa, or inHg), a 24-hour history curve, the 6-hour change and trend when a reading is available within ±30 minutes of 6 hours ago, and a dashed standard sea-level pressure reference (760 mmHg / 1013 hPa / 29.92 inHg). Daily maximum UV index is shown in the daily forecast on `/forecast/`, and air quality stays in its own card.
 - **Precipitation** — The next two hourly intervals and a 24-hour chart. An end time such as 13:00 describes the preceding hour. The forecast cannot pinpoint when rain will start.
 - **Hourly forecast** — Scroll through 24 hours and select a time to see the details.
-- **Daily Forecast (up to 16 days):** Weekly summary on Home and detailed breakdown on the `/forecast/` page, with lower-accuracy note beyond day 10.
+- **Daily Forecast (up to 16 days):** Weekly summary on Home and detailed breakdown on `/forecast/`, including daily maximum UV index and a lower-accuracy note beyond day 10.
 - **City Search & Geocoding:** Powered by Open-Meteo Geocoding API (300 ms debounce, queries starting at 2 characters, up to 8 results with region/country, automatic request cancellation, localized queries).
 - **Favorites:** Fast local storage of favourite locations (`localStorage`), quick switching, and cached temperature previews on `/favorites/`.
 - **Settings:** City selection, GPS geolocation request, last updated status, theme (System / Light / Dark), language switcher (English / Russian), section customizer, weather alerts configuration, server push alerts toggle, and iOS installation guidance.
@@ -45,7 +45,7 @@ You can install Gradus on your phone or desktop. The frontend runs on any static
 - **Statistics** — With the Worker configured, Gradus records a random browser ID, platform, language and time once per UTC day. You can turn this off in Settings. Background push uses a separate subscription with the selected place, rounded coordinates, time zone and delivery details. The Worker cleans up usage events after 90 days and alert history after 30 days. The admin panel at `/stats/` counts active browsers and subscriptions separately. New sessions save the admin token on the device only if requested.
 - **Temperature icons** — The tab icon shows temperature in your chosen unit. The optional app badge shows positive whole numbers only.
 - **Platform-Specific PWA Prompts & Onboarding:** Native 1-click install banner on Android (`beforeinstallprompt`), top banner with animated step-by-step instructions for iOS Safari, and smart push alert onboarding banner on first standalone launch.
-- **Radar map** — Gradus loads MapLibre when you open `/map/`. The map and radar imagery require a connection. Map links are hidden for cities in Russia and Belarus.
+- **Precipitation Map:** Gradus loads MapLibre when you open `/map/` over OpenStreetMap basemap tiles. It shows RainViewer radar imagery where covered and switches to hourly ECCC GDPS (15 km) precipitation forecasts outside radar coverage, including Russia and Belarus. A connection is required for map and layer tiles.
 - **Offline Mode & Caching:** Two-layer cache (in-memory `Map` + versioned `localStorage` with LRU eviction, 8-city cap, and 1 MB budget), SWR strategy (fresh < 15 min, stale < 6 hours, offline fallback with timestamp).
 - **Weather icons** use bold shapes to make rain, snow and thunderstorms easy to tell apart on small screens. Day and night variants switch at local sunrise and sunset.
 
@@ -59,8 +59,8 @@ You can install Gradus on your phone or desktop. The frontend runs on any static
 - **Adapter:** `@sveltejs/adapter-static` (full static prerender of all routes with `trailingSlash: 'always'`)
 - **Styling:** Handcrafted CSS with CSS variables, iOS Safe Areas (`env(safe-area-inset-*)`), and zero UI bloat (no Tailwind / bulky component libraries)
 - **Weather Data, Geocoding & Air Quality:** [Open-Meteo API](https://open-meteo.com/) (no API keys required)
-- **Radar Data:** [RainViewer](https://www.rainviewer.com/) public radar API (the provider unilaterally blocked radar aggregation and maps for Russia and Belarus; the app automatically suppresses map links for unsupported regions)
-- **Maps:** [MapLibre GL JS](https://maplibre.org/) with OpenStreetMap / CARTO basemap tiles
+- **Precipitation & Radar Layers:** [RainViewer](https://www.rainviewer.com/) public radar API where coverage is available, and hourly [ECCC GDPS](https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps-geomet/) (`GDPS_15km_Precip-Accum1h`, 15 km model grid) forecasts outside radar coverage, including Russia and Belarus
+- **Maps:** [MapLibre GL JS](https://maplibre.org/) with OpenStreetMap basemap tiles
 - **Weather icons:** [Gradus SVGs](static/icons/weather/)
 - **App Icons:** Original vector SVG + automated PNG generation via `sharp`
 
@@ -198,8 +198,8 @@ Then build the frontend with `PUBLIC_PUSH_WORKER_URL` and `PUBLIC_VAPID_KEY` env
 
 - **Weather data, geocoding & air quality:** [Open-Meteo](https://open-meteo.com/) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Previous weather icon set:** [Meteocons](https://github.com/basmilius/meteocons) by Bas Milius — MIT License.
-- **Interactive maps:** [MapLibre GL JS](https://maplibre.org/) — BSD 3-Clause; basemap tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and [CARTO](https://carto.com/).
-- **Radar precipitation data:** [RainViewer](https://www.rainviewer.com/) (unilaterally blocked Doppler radar feeds and precipitation maps for Russia and Belarus).
+- **Interactive maps:** [MapLibre GL JS](https://maplibre.org/) — BSD 3-Clause; basemap tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+- **Precipitation radar & forecast layers:** [RainViewer](https://www.rainviewer.com/) (radar imagery where available) and [ECCC GeoMet / GDPS](https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps-geomet/) (hourly precipitation model forecast outside radar coverage, including Russia and Belarus).
 - **Reverse geocoding (GPS → city name):** [BigDataCloud](https://www.bigdatacloud.com/) free client-side API.
 
 Detailed license information is available in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

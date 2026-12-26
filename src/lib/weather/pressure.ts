@@ -39,9 +39,9 @@ export type PressureSummary = {
 const WINDOW_HOURS = 24;
 const WINDOW_MINUTES = WINDOW_HOURS * 60;
 const SIX_HOURS_MINUTES = 6 * 60;
-// Allows Open-Meteo 15-minute current.time offsets (e.g. 13:45 vs 08:00),
-// while rejecting a missing 6h-ago reading (5h or 7h away is 60 min off).
-const SIX_HOUR_TOLERANCE_MINUTES = 45;
+// Match the nearest hourly reading within ±30 min of 6h ago so a missing hour
+// (e.g. 07:00 absent at 13:15, or 08:00 absent at 13:45) never falls back to 5h15m or 6h45m.
+const SIX_HOUR_TOLERANCE_MINUTES = 30;
 // Split SVG line paths when consecutive observations are more than 90 min apart.
 const MAX_SEGMENT_GAP_MINUTES = 90;
 // Standard barometric tendency deadband (~0.75 mmHg / ~0.03 inHg).

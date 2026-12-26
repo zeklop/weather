@@ -74,13 +74,48 @@ describe('buildPressureSummary', () => {
 		expect(summary.segments).toHaveLength(2);
 	});
 
-	it('matches the closest reading for 15-minute current.time offsets like Open-Meteo', () => {
+	it('matches the closest reading within ±30 min for 15-minute offsets like Open-Meteo', () => {
 		const hours = make24h('2026-12-26T13:00', Array.from({ length: 25 }, (_, i) => 1026 - i * 0.2));
 		const summary = buildPressureSummary({ time: '2026-12-26T13:45', pressureHpa: 1020.0 }, hours);
 		// 6h before 13:45 is 07:45; closest hour is 08:00 (15 min diff, index 19 -> 1022.2).
 		expect(summary.reference6hTime).toBe('2026-12-26T08:00');
 		expect(summary.delta6hHpa).toBeCloseTo(1020.0 - 1022.2, 5);
 		expect(summary.trend).toBe('falling');
+		expect(summary.hasHistory).toBe(true);
+		expect(summary.segments).toHaveLength(1);
+	});
+
+	it.each([
+		{ currentTime: '2026-12-26T13:00', missing: '2026-12-26T07:00', label: ':00 missing 07:00' },
+		{ currentTime: '2026-12-26T13:15', missing: '2026-12-26T07:00', label: ':15 missing 07:00 (08:00 is 5h15m ago)' },
+		{ currentTime: '2026-12-26T13:45', missing: '2026-12-26T08:00', label: ':45 missing 08:00 (07:00 is 6h45m ago)' },
+		{ currentTime: '2026-12-26T02:15', missing: '2026-12-25T20:00', label: 'midnight boundary missing 20:00' }
+	])('does not substitute an adjacent hour when the nearest 6h reading is absent ($label)', ({ currentTime, missing }) => {
+		const endHour = `${currentTime.slice(0, 13)}:00`;
+		const hours = make24h(endHour, Array.from({ length: 25 }, () => 1020)).filter(
+			(h) => h.time !== missing
+		);
+		const summary = buildPressureSummary({ time: currentTime, pressureHpa: 1020 }, hours);
+		expect(summary.reference6hTime).toBeNull();
+		expect(summary.delta6hHpa).toBeNull();
+		expect(summary.trend).toBeNull();
+		expect(summary.hasHistory).toBe(true);
+		expect(summary.segments).toHaveLength(2);
+	});
+
+	it.each([
+		{ currentTime: '2026-12-26T13:00', expected: '2026-12-26T07:00' },
+		{ currentTime: '2026-12-26T13:15', expected: '2026-12-26T07:00' },
+		{ currentTime: '2026-12-26T13:30', expected: '2026-12-26T07:00' },
+		{ currentTime: '2026-12-26T13:45', expected: '2026-12-26T08:00' },
+		{ currentTime: '2026-12-26T02:15', expected: '2026-12-25T20:00' }
+	])('picks the nearest hour within ±30 min for $currentTime', ({ currentTime, expected }) => {
+		const endHour = `${currentTime.slice(0, 13)}:00`;
+		const hours = make24h(endHour, Array.from({ length: 25 }, () => 1018));
+		const summary = buildPressureSummary({ time: currentTime, pressureHpa: 1020 }, hours);
+		expect(summary.reference6hTime).toBe(expected);
+		expect(summary.delta6hHpa).toBeCloseTo(2, 5);
+		expect(summary.trend).toBe('rising');
 	});
 
 	it('returns no history and no fabricated trend for legacy cached payloads without hourly pressure', () => {
