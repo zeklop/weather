@@ -96,7 +96,7 @@
 	<div class="air-quality-card loading" data-no-ptr aria-busy="true" role="status">
 		<div class="loading-row">
 			<span class="section-title">{t('airQualityDetails.title', lang)}</span>
-			<span class="loading-note">{t('home.loading', lang)}</span>
+			<span class="loading-note">{t('airQualityDetails.loading', lang)}</span>
 		</div>
 	</div>
 {:else if effectiveStatus === 'error' || effectiveStatus === 'empty' || !hasAnyData || !data}

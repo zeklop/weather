@@ -1,7 +1,48 @@
 import type { AirQualityData, PollenLevels, Pollutants } from '$lib/types';
+import { geoId } from '$lib/api/geocoding';
+import { FRESH_MS } from '$lib/cache/limits';
 
 const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const TIMEOUT_MS = 8000;
+const AQI_CACHE_MAX = 16;
+
+type CachedAirQuality = { data: AirQualityData; fetchedAt: number };
+const aqiCache = new Map<string, CachedAirQuality>();
+
+export function getCachedAirQuality(
+	latitude: number,
+	longitude: number,
+	now = Date.now()
+): CachedAirQuality | null {
+	if (typeof window === 'undefined') return null;
+	const key = geoId(latitude, longitude);
+	const entry = aqiCache.get(key);
+	if (!entry) return null;
+	if (now - entry.fetchedAt > FRESH_MS) {
+		aqiCache.delete(key);
+		return null;
+	}
+	// LRU touch
+	aqiCache.delete(key);
+	aqiCache.set(key, entry);
+	return entry;
+}
+
+function setCachedAirQuality(latitude: number, longitude: number, data: AirQualityData, now = Date.now()): void {
+	if (typeof window === 'undefined') return;
+	const key = geoId(latitude, longitude);
+	aqiCache.delete(key);
+	aqiCache.set(key, { data, fetchedAt: now });
+	while (aqiCache.size > AQI_CACHE_MAX) {
+		const oldest = aqiCache.keys().next().value;
+		if (oldest === undefined) break;
+		aqiCache.delete(oldest);
+	}
+}
+
+export function clearAirQualityCache(): void {
+	aqiCache.clear();
+}
 
 export const AIR_QUALITY_FIELDS = [
 	'european_aqi',
@@ -127,6 +168,7 @@ export async function getDetailedAirQualityResult(
 		if (!data || !hasAnyAirQualityData(data)) {
 			return { status: 'empty', data: null };
 		}
+		setCachedAirQuality(latitude, longitude, data);
 		return { status: 'loaded', data };
 	} catch {
 		return { status: 'error', data: null };

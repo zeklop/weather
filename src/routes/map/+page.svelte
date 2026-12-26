@@ -916,39 +916,39 @@
 					<span class="status-badge">
 						{#if !forecast}<span class="status-dot"></span>{/if}
 						<span class="status-time">{displayedTime.time || (loadingFrames ? t('map.loadingMap', lang) : '...')}</span>
-						{#if displayedTime.age && !isFrameTransition}
-							<span class="status-age">{displayedTime.age}</span>
+					</span>
+				</div>
+			</div>
+
+			<div class="player-meta-slot">
+				{#if frameLoading}
+					<small class="status-loading" role="status">{loadingStatusLabel}</small>
+				{:else if displayedTime.age}
+					<small class="status-age">{displayedTime.age}</small>
+				{:else if forecast}
+					<span class="forecast-meta">
+						<small>{t('map.grid', lang)}</small>
+						{#if coverageState === 'unknown'}
+							<button
+								class="coverage-retry-btn"
+								type="button"
+								disabled={checkingCoverage}
+								aria-busy={checkingCoverage}
+								onclick={recheckRadar}
+							>
+								{#if checkingCoverage}
+									<span class="spinner btn-spinner" aria-hidden="true"></span>
+									<span>{t('map.checkingRadar', lang)}</span>
+								{:else}
+									{t('map.recheckRadar', lang)}
+								{/if}
+							</button>
+							{#if checkingCoverage}
+								<span class="sr-only" role="status">{t('map.checkingRadar', lang)}</span>
+							{/if}
 						{/if}
 					</span>
-					<div class="player-meta-slot">
-						{#if frameLoading}
-							<small class="status-loading" role="status" title={loadingStatusLabel}>{loadingStatusLabel}</small>
-						{:else if forecast}
-							<span class="forecast-meta">
-								<small>{t('map.grid', lang)}</small>
-								{#if coverageState === 'unknown'}
-									<button
-										class="coverage-retry-btn"
-										type="button"
-										disabled={checkingCoverage}
-										aria-busy={checkingCoverage}
-										onclick={recheckRadar}
-									>
-										{#if checkingCoverage}
-											<span class="spinner btn-spinner" aria-hidden="true"></span>
-											<span>{t('map.checkingRadar', lang)}</span>
-										{:else}
-											{t('map.recheckRadar', lang)}
-										{/if}
-									</button>
-									{#if checkingCoverage}
-										<span class="sr-only" role="status">{t('map.checkingRadar', lang)}</span>
-									{/if}
-								{/if}
-							</span>
-						{/if}
-					</div>
-				</div>
+				{/if}
 			</div>
 
 			<!-- Time Slider -->
@@ -1165,7 +1165,7 @@
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
 		gap: var(--space-2);
-		min-height: 48px;
+		height: 44px;
 	}
 
 	.player-playback {
@@ -1245,10 +1245,8 @@
 
 	.player-status {
 		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		justify-content: center;
-		gap: 2px;
+		align-items: center;
+		justify-content: flex-end;
 		min-width: 0;
 	}
 
@@ -1256,18 +1254,18 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		min-height: 22px;
-		max-width: 100%;
-		overflow: hidden;
+		width: 100%;
+		min-height: 26px;
+		height: 26px;
+		margin-top: 2px;
+		gap: 6px;
 	}
 
-	.player-status small {
-		font-size: 11px;
+	.player-meta-slot small {
+		font-size: 12px;
+		line-height: 1.2;
 		color: var(--text-secondary);
 		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		max-width: 100%;
 	}
 
 	.forecast-meta {
@@ -1291,7 +1289,8 @@
 		font-size: 11px;
 		font-weight: 600;
 		line-height: 1.2;
-		padding: 4px 10px;
+		padding: 3px 10px;
+		min-height: 22px;
 		cursor: pointer;
 		white-space: nowrap;
 	}

@@ -4,7 +4,7 @@
 	import { getAlertsStoreContext, getForecastStore } from '$lib/stores/context';
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { getLocationStore } from '$lib/stores/location.svelte';
-	import { getDetailedAirQualityResult } from '$lib/api/airQuality';
+	import { getCachedAirQuality, getDetailedAirQualityResult } from '$lib/api/airQuality';
 	import { t } from '$lib/i18n';
 	import { buildRangeGradient, getRangeBarGeometry, getTempColor } from '$lib/weather/tempRange';
 	import Landscape from '$lib/components/Landscape.svelte';
@@ -226,15 +226,23 @@
 	$effect(() => {
 		const loc = location.current;
 		const reqId = ++airQualityReqId;
-		airQualityData = null;
 		if (!store.payload || isExpired || !settings.visibleSections.airQuality) {
+			airQualityData = null;
 			airQualityStatus = 'empty';
 			return;
 		}
-		airQualityStatus = 'loading';
+		const cached = getCachedAirQuality(loc.latitude, loc.longitude);
+		if (cached) {
+			airQualityData = cached.data;
+			airQualityStatus = 'loaded';
+		} else {
+			airQualityData = null;
+			airQualityStatus = 'loading';
+		}
 		const controller = new AbortController();
 		getDetailedAirQualityResult(loc.latitude, loc.longitude, controller.signal).then((result) => {
 			if (controller.signal.aborted || reqId !== airQualityReqId) return;
+			if (result.status === 'error' && cached) return;
 			airQualityData = result.data;
 			airQualityStatus = result.status;
 		});

@@ -392,6 +392,7 @@ export interface Translations {
 	airQualityDetails: {
 		title: string;
 		subtitle: string;
+		loading: string;
 		detailsBtn: string;
 		hideDetailsBtn: string;
 		pollutants: string;
@@ -815,6 +816,7 @@ export const translations: Record<Language, Translations> = {
 		airQualityDetails: {
 			title: 'Air Quality & Pollen',
 			subtitle: 'European Air Quality Index',
+			loading: 'Loading…',
 			detailsBtn: 'Detailed breakdown',
 			hideDetailsBtn: 'Hide details',
 			pollutants: 'Air pollutants',
@@ -1236,6 +1238,7 @@ export const translations: Record<Language, Translations> = {
 		airQualityDetails: {
 			title: 'Качество воздуха и пыльца',
 			subtitle: 'Европейский индекс качества воздуха',
+			loading: 'Загрузка…',
 			detailsBtn: 'Подробный состав воздуха',
 			hideDetailsBtn: 'Скрыть подробности',
 			pollutants: 'Загрязняющие вещества',

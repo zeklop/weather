@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	clearAirQualityCache,
 	getAirQuality,
+	getCachedAirQuality,
 	getDetailedAirQuality,
 	getDetailedAirQualityResult,
 	hasAnyAirQualityData,
 	normalizeAirQuality,
 	normalizeDetailedAirQuality
 } from '../airQuality';
+import { FRESH_MS } from '$lib/cache/limits';
 
 describe('airQuality API client', () => {
 	beforeEach(() => {
@@ -146,6 +149,38 @@ describe('airQuality API client', () => {
 			);
 			const errRes = await getDetailedAirQualityResult(55.75, 37.61);
 			expect(errRes).toEqual({ status: 'error', data: null });
+		});
+
+		it('caches loaded AQI per coordinates in browser with TTL and isolates cities', async () => {
+			clearAirQualityCache();
+			vi.stubGlobal('window', {});
+
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+				new Response(JSON.stringify({ current: { european_aqi: 25 } }), { status: 200 })
+			);
+			const now = Date.now();
+			const res = await getDetailedAirQualityResult(52.3676, 4.9041);
+			expect(res.status).toBe('loaded');
+
+			const cached = getCachedAirQuality(52.3676, 4.9041, now + 1000);
+			expect(cached?.data.aqi).toBe(25);
+			// Different city must miss
+			expect(getCachedAirQuality(55.75, 37.61, now + 1000)).toBeNull();
+			// Expired entry must miss
+			expect(getCachedAirQuality(52.3676, 4.9041, now + FRESH_MS + 1000)).toBeNull();
+
+			clearAirQualityCache();
+		});
+
+		it('does not leak cached AQI on SSR when window is undefined', async () => {
+			clearAirQualityCache();
+			vi.stubGlobal('window', undefined);
+
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+				new Response(JSON.stringify({ current: { european_aqi: 33 } }), { status: 200 })
+			);
+			await getDetailedAirQualityResult(52.3676, 4.9041);
+			expect(getCachedAirQuality(52.3676, 4.9041)).toBeNull();
 		});
 	});
 });

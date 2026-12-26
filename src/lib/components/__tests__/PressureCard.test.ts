@@ -66,6 +66,7 @@ describe('PressureCard', () => {
 		expect(html).toContain(value);
 		expect(html).toContain(delta);
 		expect(html).toContain(lang === 'ru' ? 'Падает' : 'Falling');
+		expect(html).toContain('sr-only');
 		expect(html).not.toContain('role="img"');
 	});
 

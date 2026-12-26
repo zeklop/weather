@@ -97,8 +97,7 @@
 							<path d="M2.5 8H13.5M10 4.5 13.5 8 10 11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
 						{/if}
 					</svg>
-					<span class="sr-only">{trendLabel} · </span>
-					<span class="pressure-delta">{deltaLabel}</span>
+					<span class="sr-only">{trendLabel} · {t('home.pressureChange6h', lang, { delta: deltaLabel })}</span>
 				</span>
 			{/if}
 		</span>
@@ -196,7 +195,8 @@
 	.pressure-toggle {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
+		flex-wrap: wrap;
+		gap: 2px var(--space-2);
 		width: 100%;
 		min-height: 58px;
 		padding: 10px var(--space-4);
@@ -206,6 +206,13 @@
 		color: inherit;
 		text-align: left;
 		cursor: pointer;
+	}
+
+	@media (max-width: 360px) {
+		.pressure-toggle {
+			padding-inline: 12px;
+			column-gap: 6px;
+		}
 	}
 
 	.pressure-title {
@@ -220,8 +227,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		gap: 4px 10px;
-		flex-wrap: wrap;
+		gap: 6px;
+		flex-wrap: nowrap;
 		margin-inline-start: auto;
 		min-width: 0;
 	}
