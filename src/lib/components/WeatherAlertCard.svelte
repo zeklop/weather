@@ -54,8 +54,18 @@
 	</div>
 
 	<div class="alert-content">
-		<div class="alert-title">{alert.title}</div>
-		<div class="alert-message">{alert.message}</div>
+		<div class="alert-title">{alert.headline ?? alert.title}</div>
+		{#if alert.timing}
+			<div class="alert-timing">{alert.timing}</div>
+		{/if}
+		{#if alert.detail}
+			<div class="alert-message">{alert.detail}</div>
+		{:else if !alert.timing}
+			<div class="alert-message">{alert.message}</div>
+		{/if}
+		{#if alert.updatedLabel}
+			<div class="alert-updated">{alert.updatedLabel}</div>
+		{/if}
 	</div>
 
 	{#if ondismiss}
@@ -176,11 +186,25 @@
 		line-height: 1.3;
 	}
 
+	.alert-timing {
+		font-size: 13.5px;
+		font-weight: 600;
+		line-height: 1.35;
+		margin-top: 2px;
+	}
+
 	.alert-message {
 		font-size: 13.5px;
 		line-height: 1.4;
 		margin-top: 2px;
 		opacity: 0.95;
+	}
+
+	.alert-updated {
+		font-size: 12px;
+		line-height: 1.3;
+		margin-top: 4px;
+		opacity: 0.85;
 	}
 
 	.dismiss-btn {

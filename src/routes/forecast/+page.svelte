@@ -230,9 +230,17 @@
 <style>
 	.period {
 		display: flex;
-		background: var(--divider);
+		background: var(--surface-control);
 		border-radius: 26px;
 		padding: 4px;
+	}
+	@media (prefers-contrast: more) {
+		.period {
+			border: 1px solid var(--text-primary);
+		}
+		.period a[aria-current] {
+			border: 1px solid var(--text-primary);
+		}
 	}
 	.period a {
 		flex: 1;

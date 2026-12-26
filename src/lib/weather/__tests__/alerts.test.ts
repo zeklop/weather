@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ForecastPayload } from '../../types';
 import {
 	evaluateWeatherAlerts,
+	formatEventTiming,
 	type AlertOptions,
 	type WeatherAlert
 } from '../alerts';
@@ -413,5 +414,107 @@ describe('evaluateWeatherAlerts - Quiet Hours & Filtering', () => {
 		});
 
 		expect(alerts.find((a) => a.type === 'precipitation')).toBeDefined();
+	});
+});
+
+describe('evaluateWeatherAlerts - H2 timing, intervals, timezones & fetchedAt', () => {
+	it('shows confirmed interval for future thunderstorm and does not invent end at window boundary', () => {
+		const payload = createMockPayload();
+		// Window is 14:00, 15:00, 16:00, 17:00
+		payload.hourly[1]!.weatherCode = 95;
+		payload.hourly[2]!.weatherCode = 95;
+		payload.hourly[3]!.weatherCode = 1; // Clears at 17:00 -> confirmed end
+
+		const nowMs = Date.UTC(2026, 7, 20, 11, 15); // 14:15 Moscow
+		const confirmed = evaluateWeatherAlerts(payload, { lang: 'ru', nowMs, quietHours: false });
+		const thunderConfirmed = confirmed.find((a) => a.type === 'severe');
+		expect(thunderConfirmed?.headline).toBe('Гроза');
+		expect(thunderConfirmed?.timing).toBe('Ожидается с 15:00 до 17:00');
+
+		// Now extend thunderstorm to window boundary (17:00) -> no invented end!
+		payload.hourly[3]!.weatherCode = 95;
+		const openEnded = evaluateWeatherAlerts(payload, { lang: 'ru', nowMs, quietHours: false });
+		const thunderOpen = openEnded.find((a) => a.type === 'severe');
+		expect(thunderOpen?.timing).toBe('Ожидается с 15:00');
+		expect(thunderOpen?.timing).not.toContain('до ');
+	});
+
+	it('shows "Now" for ongoing thunderstorm with no invented end on boundary, and "Now, until" when clearing inside window', () => {
+		const payload = createMockPayload();
+		payload.current.weatherCode = 95;
+		payload.hourly[0]!.weatherCode = 95;
+		payload.hourly[1]!.weatherCode = 95;
+		payload.hourly[2]!.weatherCode = 1;
+
+		const nowMs = Date.UTC(2026, 7, 20, 11, 15);
+		const en = evaluateWeatherAlerts(payload, { lang: 'en', nowMs, quietHours: false });
+		expect(en.find((a) => a.type === 'severe')?.timing).toBe('Now, until 16:00');
+
+		payload.hourly[2]!.weatherCode = 95;
+		payload.hourly[3]!.weatherCode = 95;
+		const open = evaluateWeatherAlerts(payload, { lang: 'en', nowMs, quietHours: false });
+		expect(open.find((a) => a.type === 'severe')?.timing).toBe('Now');
+	});
+
+	it('does not merge separate episodes separated by a gap', () => {
+		const timing = formatEventTiming(
+			[false, true, false, true],
+			['2026-08-20T14:00', '2026-08-20T15:00', '2026-08-20T16:00', '2026-08-20T17:00'],
+			false,
+			'ru'
+		);
+		expect(timing).toBe('Ожидается с 15:00 до 16:00');
+	});
+
+	it('handles midnight crossing and city timezone for fetchedAt', () => {
+		const payload = createMockPayload({
+			timezone: 'Asia/Tokyo',
+			fetchedAt: Date.UTC(2026, 7, 20, 13, 20), // 22:20 in Tokyo (UTC+9)
+			current: {
+				time: '2026-08-20T22:30',
+				temperature: 22,
+				apparentTemperature: 22,
+				weatherCode: 1,
+				humidity: 60,
+				pressureHpa: 1010,
+				windSpeed: 4,
+				windDirection: 180,
+				windGusts: 6,
+				precipitation: 0
+			},
+			hourly: [
+				'2026-08-20T22:00',
+				'2026-08-20T23:00',
+				'2026-08-21T00:00',
+				'2026-08-21T01:00'
+			].map((time, idx) => ({
+				time,
+				temperature: 22,
+				apparentTemperature: 22,
+				weatherCode: idx === 1 || idx === 2 ? 95 : 1,
+				precipitationProbability: 0,
+				precipitation: 0,
+				windSpeed: 4,
+				windDirection: 180
+			}))
+		});
+
+		const nowMs = Date.UTC(2026, 7, 20, 13, 30); // 22:30 Tokyo
+		const alerts = evaluateWeatherAlerts(payload, { lang: 'ru', nowMs, quietHours: false });
+		const severe = alerts.find((a) => a.type === 'severe');
+		expect(severe?.timing).toBe('Ожидается с 23:00 до 01:00');
+		expect(severe?.updatedLabel).toBe('Обновлено в 22:20');
+	});
+
+	it('omits updatedLabel when payload.fetchedAt is absent and returns empty when stale', () => {
+		const payload = createMockPayload();
+		payload.hourly[1]!.weatherCode = 95;
+		const nowMs = Date.UTC(2026, 7, 20, 11, 15);
+		const alerts = evaluateWeatherAlerts(payload, { lang: 'en', nowMs, quietHours: false });
+		expect(alerts.find((a) => a.type === 'severe')?.updatedLabel).toBeUndefined();
+
+		// Past last hour in payload -> stale -> no alerts
+		const expiredMs = Date.UTC(2026, 7, 21, 12, 0);
+		expect(evaluateWeatherAlerts(payload, { lang: 'en', nowMs: expiredMs })).toEqual([]);
 	});
 });

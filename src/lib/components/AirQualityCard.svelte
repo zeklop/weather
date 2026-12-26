@@ -2,6 +2,7 @@
 	import { t } from '$lib/i18n';
 	import type { Language } from '$lib/i18n/translations';
 	import type { AirQualityData, PollenLevels, Pollutants } from '$lib/types';
+	import { hasAnyAirQualityData } from '$lib/api/airQuality';
 	import {
 		getAqiCategory,
 		getAqiColor,
@@ -16,12 +17,17 @@
 	interface Props {
 		data: AirQualityData | null;
 		lang: Language;
+		status?: 'loading' | 'loaded' | 'empty' | 'error';
 	}
 
-	const { data, lang }: Props = $props();
+	const { data, lang, status }: Props = $props();
 
 	let isExpanded = $state(false);
 
+	const effectiveStatus = $derived(
+		status ?? (data && hasAnyAirQualityData(data) ? 'loaded' : 'empty')
+	);
+	const hasAqi = $derived(data?.aqi !== null && data?.aqi !== undefined);
 	const aqi = $derived(data?.aqi ?? null);
 	const category = $derived<AqiCategory | null>(getAqiCategory(aqi));
 	const aqiColor = $derived(getAqiColor(category));
@@ -57,6 +63,18 @@
 		{ key: 'olive' }
 	];
 
+	const availablePollutants = $derived(
+		data ? pollutantList.filter((p) => data.pollutants[p.key] !== null) : []
+	);
+	const availablePollen = $derived(
+		data ? pollenList.filter((pl) => data.pollen[pl.key] !== null) : []
+	);
+	const hasPollen = $derived(!!data && data.hasPollenCoverage && availablePollen.length > 0);
+	const hasDetails = $derived(
+		availablePollutants.length > 0 || hasPollen
+	);
+	const hasAnyData = $derived(hasAqi || hasDetails);
+
 	function formatPollutantValue(val: number | null, isCo?: boolean): string {
 		if (val === null) return '—';
 		if (isCo) {
@@ -74,125 +92,155 @@
 	}
 </script>
 
-<div class="air-quality-card" data-no-ptr>
-	<div class="card-top">
-		<div class="header-left">
-			<h2 class="section-title">{t('airQualityDetails.title', lang)}</h2>
-			<div class="subtitle">{t('airQualityDetails.subtitle', lang)}</div>
-		</div>
-
-		<div class="aqi-badge-top" style="--aqi-color: {aqiColor};">
-			<span class="aqi-num">{aqi !== null ? Math.round(aqi) : '—'}</span>
-			<span class="aqi-status">{categoryLabel}</span>
-		</div>
+{#if effectiveStatus === 'loading'}
+	<div class="air-quality-card loading" data-no-ptr aria-busy="true">
+		<div class="sk sk-title"></div>
+		<div class="sk sk-bar"></div>
+		<span class="sr-only">{t('home.loading', lang)}</span>
 	</div>
-
-	<!-- Visual AQI Gauge Bar -->
-	{#if aqi !== null}
-		<div class="gauge-wrap" aria-hidden="true">
-			<div class="gauge-bar">
-				<div class="gauge-segment s-good"></div>
-				<div class="gauge-segment s-fair"></div>
-				<div class="gauge-segment s-moderate"></div>
-				<div class="gauge-segment s-poor"></div>
-				<div class="gauge-segment s-very-poor"></div>
-				<div class="gauge-segment s-hazardous"></div>
+{:else if effectiveStatus === 'error' || effectiveStatus === 'empty' || !hasAnyData || !data}
+	<div class="air-quality-card unavailable" data-no-ptr role="status">
+		<span class="unavailable-text">{t('airQualityDetails.unavailable', lang)}</span>
+	</div>
+{:else}
+	<div class="air-quality-card" data-no-ptr>
+		<div class="card-top">
+			<div class="header-left">
+				<h2 class="section-title">{t('airQualityDetails.title', lang)}</h2>
+				{#if hasAqi}
+					<div class="subtitle">{t('airQualityDetails.subtitle', lang)}</div>
+				{/if}
 			</div>
-			<!-- Marker indicator -->
-			<div
-				class="gauge-marker"
-				style="left: {Math.max(2, Math.min(98, (aqi / 120) * 100))}%; --marker-color: {aqiColor};"
-			></div>
-		</div>
-	{/if}
 
-	<!-- Dominant Allergen Pill (if Moderate+) -->
-	{#if dominantAllergen}
-		<div class="allergen-pill">
-			<span class="pill-icon" aria-hidden="true">🌸</span>
-			<span class="pill-text">
-				{t('airQualityDetails.dominantAllergen', lang, {
-					name: t(`airQualityDetails.${dominantAllergen.key}`, lang),
-					level: t(`airQualityDetails.${dominantAllergen.category}`, lang)
-				})}
-			</span>
-		</div>
-	{/if}
-
-	<!-- Toggle Accordion Button -->
-	<button
-		type="button"
-		class="accordion-toggle"
-		disabled={!data}
-		aria-expanded={isExpanded}
-		onclick={() => (isExpanded = !isExpanded)}
-	>
-		<span>{isExpanded ? t('airQualityDetails.hideDetailsBtn', lang) : t('airQualityDetails.detailsBtn', lang)}</span>
-		<span class="chevron" class:open={isExpanded} aria-hidden="true">▼</span>
-	</button>
-
-	<!-- Accordion Content (Lazy rendered when expanded) -->
-	{#if isExpanded && data}
-		<div class="accordion-content" role="region" aria-label={t('airQualityDetails.title', lang)}>
-			<!-- Pollutants Sub-section -->
-			<div class="pollutants-section">
-				<div class="sub-heading">{t('airQualityDetails.pollutants', lang)}</div>
-				<div class="pollutants-grid">
-					{#each pollutantList as p}
-						{@const val = data.pollutants[p.key]}
-						{@const pCat = getPollutantCategory(p.key, val)}
-						<div class="pollutant-row">
-							<div class="p-info">
-								<span class="p-name">{t(`airQualityDetails.${p.key}`, lang)}</span>
-								<span class="p-val">
-									{formatPollutantValue(val, p.isCo)} <span class="p-unit">{p.isCo ? (lang === 'ru' ? 'мг/м³' : 'mg/m³') : (lang === 'ru' ? 'мкг/м³' : 'µg/m³')}</span>
-								</span>
-							</div>
-							{#if pCat}
-								<span class="badge {getMetricBadgeClass(pCat)}">
-									{t(`airQualityDetails.${pCat}`, lang)}
-								</span>
-							{/if}
-						</div>
-					{/each}
+			{#if hasAqi && aqi !== null}
+				<div class="aqi-badge-top" style="--aqi-color: {aqiColor};">
+					<span class="aqi-num">{Math.round(aqi)}</span>
+					<span class="aqi-status">{categoryLabel}</span>
 				</div>
-				<div class="who-note">{t('airQualityDetails.who24hNote', lang)}</div>
+			{/if}
+		</div>
+
+		<!-- Visual AQI Gauge Bar -->
+		{#if hasAqi && aqi !== null}
+			<div class="gauge-wrap" aria-hidden="true">
+				<div class="gauge-bar">
+					<div class="gauge-segment s-good"></div>
+					<div class="gauge-segment s-fair"></div>
+					<div class="gauge-segment s-moderate"></div>
+					<div class="gauge-segment s-poor"></div>
+					<div class="gauge-segment s-very-poor"></div>
+					<div class="gauge-segment s-hazardous"></div>
+				</div>
+				<!-- Marker indicator -->
+				<div
+					class="gauge-marker"
+					style="left: {Math.max(2, Math.min(98, (aqi / 120) * 100))}%; --marker-color: {aqiColor};"
+				></div>
 			</div>
+		{/if}
 
-			<!-- Pollen Sub-section -->
-			<div class="pollen-section">
-				<div class="sub-heading">{t('airQualityDetails.pollenTitle', lang)}</div>
+		<!-- Dominant Allergen Pill (if Moderate+) -->
+		{#if dominantAllergen}
+			<div class="allergen-pill">
+				<span class="pill-icon" aria-hidden="true">🌸</span>
+				<span class="pill-text">
+					{t('airQualityDetails.dominantAllergen', lang, {
+						name: t(`airQualityDetails.${dominantAllergen.key}`, lang),
+						level: t(`airQualityDetails.${dominantAllergen.category}`, lang)
+					})}
+				</span>
+			</div>
+		{/if}
 
-				{#if !data.hasPollenCoverage}
-					<div class="pollen-status-note">{t('airQualityDetails.noPollenCoverage', lang)}</div>
-				{:else if activePollenCount === 0}
-					<div class="pollen-status-note green">{t('airQualityDetails.noAllergens', lang)}</div>
-				{:else}
-					<div class="pollen-grid">
-						{#each pollenList as pl}
-							{@const pVal = data.pollen[pl.key]}
-							{@const polCat = getPollenCategory(pVal)}
-							<div class="pollen-cell">
-								<span class="pollen-name">{t(`airQualityDetails.${pl.key}`, lang)}</span>
-								<span class="pollen-count">{pVal !== null ? Math.round(pVal) : '—'} <span class="p-unit">{lang === 'ru' ? '/м³' : '/m³'}</span></span>
-								{#if polCat}
-									<span class="badge {getMetricBadgeClass(polCat)}">
-										{t(`airQualityDetails.${polCat}`, lang)}
-									</span>
-								{/if}
+		<!-- Toggle Accordion Button -->
+		{#if hasDetails}
+			<button
+				type="button"
+				class="accordion-toggle"
+				aria-expanded={isExpanded}
+				onclick={() => (isExpanded = !isExpanded)}
+			>
+				<span>{isExpanded ? t('airQualityDetails.hideDetailsBtn', lang) : t('airQualityDetails.detailsBtn', lang)}</span>
+				<span class="chevron" class:open={isExpanded} aria-hidden="true">▼</span>
+			</button>
+		{/if}
+
+		<!-- Accordion Content (Lazy rendered when expanded) -->
+		{#if isExpanded && hasDetails}
+			<div class="accordion-content" role="region" aria-label={t('airQualityDetails.title', lang)}>
+				{#if availablePollutants.length > 0}
+					<!-- Pollutants Sub-section -->
+					<div class="pollutants-section">
+						<div class="sub-heading">{t('airQualityDetails.pollutants', lang)}</div>
+						<div class="pollutants-grid">
+							{#each availablePollutants as p}
+								{@const val = data.pollutants[p.key]}
+								{@const pCat = getPollutantCategory(p.key, val)}
+								<div class="pollutant-row">
+									<div class="p-info">
+										<span class="p-name">{t(`airQualityDetails.${p.key}`, lang)}</span>
+										<span class="p-val">
+											{formatPollutantValue(val, p.isCo)} <span class="p-unit">{p.isCo ? (lang === 'ru' ? 'мг/м³' : 'mg/m³') : (lang === 'ru' ? 'мкг/м³' : 'µg/m³')}</span>
+										</span>
+									</div>
+									{#if pCat}
+										<span class="badge {getMetricBadgeClass(pCat)}">
+											{t(`airQualityDetails.${pCat}`, lang)}
+										</span>
+									{/if}
+								</div>
+							{/each}
+						</div>
+						<div class="who-note">{t('airQualityDetails.who24hNote', lang)}</div>
+					</div>
+				{/if}
+
+				<!-- Pollen Sub-section -->
+				{#if hasPollen || !data.hasPollenCoverage}
+					<div class="pollen-section">
+						<div class="sub-heading">{t('airQualityDetails.pollenTitle', lang)}</div>
+
+						{#if !data.hasPollenCoverage}
+							<div class="pollen-status-note">{t('airQualityDetails.noPollenCoverage', lang)}</div>
+						{:else if activePollenCount === 0}
+							<div class="pollen-status-note green">{t('airQualityDetails.noAllergens', lang)}</div>
+						{:else}
+							<div class="pollen-grid">
+								{#each availablePollen as pl}
+									{@const pVal = data.pollen[pl.key]}
+									{@const polCat = getPollenCategory(pVal)}
+									<div class="pollen-cell">
+										<span class="pollen-name">{t(`airQualityDetails.${pl.key}`, lang)}</span>
+										<span class="pollen-count">{pVal !== null ? Math.round(pVal) : '—'} <span class="p-unit">{lang === 'ru' ? '/м³' : '/m³'}</span></span>
+										{#if polCat}
+											<span class="badge {getMetricBadgeClass(polCat)}">
+												{t(`airQualityDetails.${polCat}`, lang)}
+											</span>
+										{/if}
+									</div>
+								{/each}
 							</div>
-						{/each}
+						{/if}
 					</div>
 				{/if}
 			</div>
-		</div>
-	{/if}
+		{/if}
 
-	<!-- Screen Reader Summary -->
-	<div class="sr-only">
-		{t('airQualityDetails.title', lang)}: {aqi !== null ? Math.round(aqi) : '—'}, {categoryLabel}.
+		<!-- Screen Reader Summary -->
+		<div class="sr-only">
+			{#if hasAqi && aqi !== null}
+				{t('airQualityDetails.title', lang)}: {Math.round(aqi)}, {categoryLabel}.
+			{:else if dominantAllergen}
+				{t('airQualityDetails.title', lang)}: {t('airQualityDetails.dominantAllergen', lang, {
+					name: t(`airQualityDetails.${dominantAllergen.key}`, lang),
+					level: t(`airQualityDetails.${dominantAllergen.category}`, lang)
+				})}.
+			{:else}
+				{t('airQualityDetails.title', lang)}.
+			{/if}
+		</div>
 	</div>
-</div>
+{/if}
 
 <style>
 	.air-quality-card {
@@ -336,8 +384,47 @@
 		transition: background 0.15s ease;
 	}
 
+	.air-quality-card.unavailable {
+		padding: var(--space-3) var(--space-4);
+	}
+
+	.unavailable-text {
+		font-size: 0.9375rem;
+		color: var(--text-secondary);
+	}
+
+	.air-quality-card.loading {
+		padding: var(--space-4);
+	}
+
+	.sk {
+		background: var(--surface-control);
+		border-radius: 8px;
+		animation: aq-sk-pulse 1.2s ease-in-out infinite;
+	}
+
+	.sk-title {
+		width: 48%;
+		height: 18px;
+	}
+
+	.sk-bar {
+		width: 100%;
+		height: 8px;
+	}
+
+	@keyframes aq-sk-pulse {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.45;
+		}
+	}
+
 	.accordion-toggle:hover {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.chevron {

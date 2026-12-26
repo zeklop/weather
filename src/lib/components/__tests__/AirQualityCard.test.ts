@@ -67,12 +67,93 @@ describe('AirQualityCard component', () => {
 		expect(result.html).toContain('Good');
 	});
 
-	it('handles null data gracefully with placeholder', () => {
+	it('renders loading skeleton without error text, dashes, or accordion (H5)', () => {
 		const result = render(AirQualityCard, {
-			props: { data: null, lang: 'ru' }
+			props: { data: null, status: 'loading', lang: 'ru' }
 		});
 
-		expect(result.html).toContain('Качество воздуха и пыльца');
-		expect(result.html).toContain('—');
+		expect(result.html).toContain('aria-busy="true"');
+		expect(result.html).not.toContain('Нет данных о качестве воздуха');
+		expect(result.html).not.toContain('accordion-toggle');
+		expect(result.html).not.toContain('—');
+	});
+
+	it.each([
+		['empty', 'ru', 'Нет данных о качестве воздуха'],
+		['error', 'ru', 'Нет данных о качестве воздуха'],
+		['empty', 'en', 'Air quality data unavailable'],
+		['error', 'en', 'Air quality data unavailable']
+	] as const)('renders only a localized line on %s state in %s (H5)', (status, lang, expected) => {
+		const result = render(AirQualityCard, {
+			props: { data: null, status, lang }
+		});
+
+		expect(result.html).toContain(expected);
+		expect(result.html).not.toContain('accordion-toggle');
+		expect(result.html).not.toContain('gauge-wrap');
+		expect(result.html).not.toContain('—');
+	});
+
+	it('renders partial pollen data without AQI (H5)', () => {
+		const data: AirQualityData = {
+			aqi: null,
+			pollutants: {
+				pm2_5: null,
+				pm10: null,
+				nitrogenDioxide: null,
+				sulphurDioxide: null,
+				ozone: null,
+				carbonMonoxide: null
+			},
+			pollen: {
+				alder: 0,
+				birch: 45,
+				grass: null,
+				mugwort: null,
+				olive: null,
+				ragweed: null
+			},
+			hasPollenCoverage: true
+		};
+
+		const result = render(AirQualityCard, {
+			props: { data, status: 'loaded', lang: 'ru' }
+		});
+
+		expect(result.html).toContain('Берёза');
+		expect(result.html).toContain('accordion-toggle');
+		expect(result.html).not.toContain('aqi-badge-top');
+		expect(result.html).not.toContain('gauge-wrap');
+	});
+
+	it('treats AQI 0 as a valid value (H5)', () => {
+		const data: AirQualityData = {
+			aqi: 0,
+			pollutants: {
+				pm2_5: 0,
+				pm10: null,
+				nitrogenDioxide: null,
+				sulphurDioxide: null,
+				ozone: null,
+				carbonMonoxide: null
+			},
+			pollen: {
+				alder: null,
+				birch: null,
+				grass: null,
+				mugwort: null,
+				olive: null,
+				ragweed: null
+			},
+			hasPollenCoverage: false
+		};
+
+		const result = render(AirQualityCard, {
+			props: { data, status: 'loaded', lang: 'en' }
+		});
+
+		expect(result.html).toMatch(/aqi-num[^>]*>0</);
+		expect(result.html).toContain('gauge-wrap');
+		expect(result.html).not.toContain('Air quality data unavailable');
 	});
 });

@@ -80,6 +80,9 @@ export interface Translations {
 		humidity: string;
 		dewPoint: string;
 		airQuality: string;
+		minShort: string;
+		maxShort: string;
+		weeklyScaleHint: string;
 	};
 	forecast: {
 		title: string;
@@ -371,6 +374,7 @@ export interface Translations {
 		pollenTitle: string;
 		noAllergens: string;
 		noPollenCoverage: string;
+		unavailable: string;
 		dominantAllergen: string;
 		good: string;
 		fair: string;
@@ -473,7 +477,10 @@ export const translations: Record<Language, Translations> = {
 			uvIndex: 'UV index',
 			humidity: 'Humidity',
 			dewPoint: 'Dew point',
-			airQuality: 'Air quality'
+			airQuality: 'Air quality',
+			minShort: 'Min.',
+			maxShort: 'Max.',
+			weeklyScaleHint: 'Shared temperature scale for the week: {min} to {max}. Bar position shows how warm or cool a day is, and length shows the daily range.'
 		},
 		forecast: {
 			title: 'Forecast',
@@ -765,6 +772,7 @@ export const translations: Record<Language, Translations> = {
 			pollenTitle: 'Pollen & Allergens',
 			noAllergens: 'No pollen reported for the types covered.',
 			noPollenCoverage: 'Pollen data unavailable for this region',
+			unavailable: 'Air quality data unavailable',
 			dominantAllergen: 'Main allergen: {name} ({level})',
 			good: 'Good',
 			fair: 'Fair',
@@ -865,7 +873,10 @@ export const translations: Record<Language, Translations> = {
 			uvIndex: 'УФ-индекс',
 			humidity: 'Влажность',
 			dewPoint: 'Точка росы',
-			airQuality: 'Качество воздуха'
+			airQuality: 'Качество воздуха',
+			minShort: 'Мин.',
+			maxShort: 'Макс.',
+			weeklyScaleHint: 'Общая шкала температур на неделю: от {min} до {max}. Положение полосы показывает, насколько день теплее или холоднее остальных, а длина — суточный перепад.'
 		},
 		forecast: {
 			title: 'Прогноз',
@@ -1157,6 +1168,7 @@ export const translations: Record<Language, Translations> = {
 			pollenTitle: 'Пыльца и аллергены',
 			noAllergens: 'По доступным данным пыльцы нет.',
 			noPollenCoverage: 'Для этого региона нет данных о пыльце',
+			unavailable: 'Нет данных о качестве воздуха',
 			dominantAllergen: 'Основной аллерген: {name} ({level})',
 			good: 'Отличное',
 			fair: 'Хорошее',

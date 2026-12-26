@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	getAirQuality,
 	getDetailedAirQuality,
+	getDetailedAirQualityResult,
+	hasAnyAirQualityData,
 	normalizeAirQuality,
 	normalizeDetailedAirQuality
 } from '../airQuality';
@@ -122,6 +124,28 @@ describe('airQuality API client', () => {
 
 			const result = await getDetailedAirQuality(55.75, 37.61);
 			expect(result).toBeNull();
+		});
+
+		it('distinguishes loaded, empty, and error in getDetailedAirQualityResult (H5)', async () => {
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+				new Response(JSON.stringify({ current: { european_aqi: 0 } }), { status: 200 })
+			);
+			const zeroRes = await getDetailedAirQualityResult(55.75, 37.61);
+			expect(zeroRes.status).toBe('loaded');
+			expect(zeroRes.data?.aqi).toBe(0);
+			expect(hasAnyAirQualityData(zeroRes.data)).toBe(true);
+
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+				new Response(JSON.stringify({ current: { european_aqi: null, pm2_5: null } }), { status: 200 })
+			);
+			const emptyRes = await getDetailedAirQualityResult(55.75, 37.61);
+			expect(emptyRes).toEqual({ status: 'empty', data: null });
+
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+				new Response('boom', { status: 503 })
+			);
+			const errRes = await getDetailedAirQualityResult(55.75, 37.61);
+			expect(errRes).toEqual({ status: 'error', data: null });
 		});
 	});
 });

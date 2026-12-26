@@ -4,8 +4,9 @@
 	import { getAlertsStoreContext, getForecastStore } from '$lib/stores/context';
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { getLocationStore } from '$lib/stores/location.svelte';
-	import { getDetailedAirQuality } from '$lib/api/airQuality';
+	import { getDetailedAirQualityResult } from '$lib/api/airQuality';
 	import { t } from '$lib/i18n';
+	import { buildRangeGradient, getRangeBarGeometry, getTempColor } from '$lib/weather/tempRange';
 	import Landscape from '$lib/components/Landscape.svelte';
 	import WeatherIcon from '$lib/components/WeatherIcon.svelte';
 	import WeatherAlertCard from '$lib/components/WeatherAlertCard.svelte';
@@ -183,6 +184,8 @@
 
 	const coldest = $derived(Math.min(...previewDays.map(d => d.temperatureMin)));
 	const hottest = $derived(Math.max(...previewDays.map(d => d.temperatureMax)));
+	const weeklyGradient = $derived(buildRangeGradient(coldest, hottest));
+	let showScaleHelp = $state(false);
 
 	// Deterministic heuristic over hourly data (§13.3) — no invented nowcasting:
 	// window is the next 2 full hours; card hidden when the window has no
@@ -214,15 +217,25 @@
 		return day ? visual.iconDay : visual.iconNight;
 	}
 
-	// Best-effort AQI per active location; stays "—" on any failure.
+	// Best-effort AQI per active location with explicit loading/empty/error states
+	// and a request counter guarding against out-of-order responses on rapid city switches.
 	let airQualityData = $state<AirQualityData | null>(null);
+	let airQualityStatus = $state<'loading' | 'loaded' | 'empty' | 'error'>('loading');
+	let airQualityReqId = 0;
 	$effect(() => {
 		const loc = location.current;
+		const reqId = ++airQualityReqId;
 		airQualityData = null;
-		if (!store.payload || isExpired || (!settings.visibleSections.airQuality && !settings.visibleSections.metrics)) return;
+		if (!store.payload || isExpired || (!settings.visibleSections.airQuality && !settings.visibleSections.metrics)) {
+			airQualityStatus = 'empty';
+			return;
+		}
+		airQualityStatus = 'loading';
 		const controller = new AbortController();
-		getDetailedAirQuality(loc.latitude, loc.longitude, controller.signal).then((value) => {
-			if (!controller.signal.aborted) airQualityData = value;
+		getDetailedAirQualityResult(loc.latitude, loc.longitude, controller.signal).then((result) => {
+			if (controller.signal.aborted || reqId !== airQualityReqId) return;
+			airQualityData = result.data;
+			airQualityStatus = result.status;
 		});
 		return () => controller.abort();
 	});
@@ -488,7 +501,7 @@
 						<PrecipitationChart hours={chartHours} {lang} />
 					{/if}
 				{:else if secId === 'airQuality' && !isExpired}
-					<AirQualityCard data={airQualityData} {lang} />
+					<AirQualityCard data={airQualityData} status={airQualityStatus} {lang} />
 				{:else if secId === 'astronomy'}
 					{#if todayDay}
 						<AstronomyCard
@@ -524,9 +537,33 @@
 				{:else if secId === 'dailyForecast'}
 					{#if previewDays.length > 0}
 						<div class="card daily">
-							<h2>{t('sections.dailyForecast', lang)}</h2>
+							<div class="daily-header-row">
+								<h2>
+									<button
+										type="button"
+										class="daily-heading-btn"
+										aria-expanded={showScaleHelp}
+										aria-controls="weekly-scale-help"
+										onclick={() => (showScaleHelp = !showScaleHelp)}
+									>
+										<span>{t('sections.dailyForecast', lang)}</span>
+										<span class="daily-info-icon" aria-hidden="true">i</span>
+									</button>
+								</h2>
+							</div>
+							{#if showScaleHelp}
+								<p id="weekly-scale-help" class="daily-scale-help">
+									{t('home.weeklyScaleHint', lang, { min: formatTemp(coldest), max: formatTemp(hottest) })}
+								</p>
+							{/if}
+							<div class="daily-cols" aria-hidden="true">
+								<span class="daily-col-min">{t('home.minShort', lang)}</span>
+								<span></span>
+								<span class="daily-col-max">{t('home.maxShort', lang)}</span>
+							</div>
 							{#each previewDays as d}
 								{@const dv = getWeatherVisual(d.weatherCode, lang)}
+								{@const bar = getRangeBarGeometry(d.temperatureMin, d.temperatureMax, coldest, hottest)}
 								<div class="day-row">
 									<span class="day-label">{formatDayShort(d.date, lang)}</span>
 									<div class="day-icon">
@@ -540,9 +577,24 @@
 									</span>
 									<span class="day-low"><span class="sr-only">{t('forecast.nightMin', lang)} </span>{formatTemp(d.temperatureMin)}</span>
 									<div class="range" aria-hidden="true">
-										{#if hottest > coldest}
-											<div style:left={(d.temperatureMin - coldest) / (hottest - coldest) * 100 + '%'}
-												style:right={(hottest - d.temperatureMax) / (hottest - coldest) * 100 + '%'}></div>
+										{#if bar.singlePoint && hottest === coldest}
+											<div
+												class="range-fill"
+												style:background={getTempColor(d.temperatureMin)}
+												style:clip-path="inset(0 0% 0 0% round 999px)"
+											></div>
+										{:else if bar.singlePoint}
+											<span
+												class="range-dot"
+												style:left={`${bar.leftPct}%`}
+												style:background={getTempColor(d.temperatureMin)}
+											></span>
+										{:else}
+											<div
+												class="range-fill"
+												style:background={weeklyGradient}
+												style:clip-path={`inset(0 ${bar.rightPct}% 0 ${bar.leftPct}% round 999px)`}
+											></div>
 										{/if}
 									</div>
 									<span class="day-high"><span class="sr-only">{t('forecast.dayMax', lang)} </span>{formatTemp(d.temperatureMax)}</span>
@@ -796,17 +848,86 @@
 	}
 	.rail h2 { margin-inline: var(--space-4); }
 	.range {
-		background: var(--divider);
-		height: 6px;
-		border-radius: 6px;
+		background: var(--surface-control);
+		height: 8px;
+		border-radius: 999px;
 		position: relative;
+		overflow: hidden;
 	}
-	.range div {
+	.range-fill {
 		position: absolute;
-		height: 100%;
-		min-width: 3px;
-		background: linear-gradient(90deg, #39a5e8, #55c5bb, #f8b555);
+		inset: 0;
 		border-radius: inherit;
+	}
+	.range-dot {
+		position: absolute;
+		top: 50%;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		transform: translate(-50%, -50%);
+	}
+	.daily-header-row h2 {
+		margin: 0;
+	}
+	.daily-heading-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.daily-info-icon {
+		display: inline-grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		border: 1px solid var(--text-secondary);
+		color: var(--text-secondary);
+		font-size: 11px;
+		font-weight: 700;
+		line-height: 1;
+		flex-shrink: 0;
+	}
+	.daily-scale-help {
+		margin: 0 0 8px;
+		padding: 8px 12px;
+		border-radius: var(--radius-control);
+		background: var(--tint);
+		color: var(--text-primary);
+		font-size: 13px;
+		line-height: 1.4;
+	}
+	.daily-cols {
+		display: grid;
+		grid-template-columns: minmax(44px, 1fr) 32px 38px auto minmax(26px, 1.2fr) auto;
+		align-items: center;
+		gap: 6px;
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--text-secondary);
+		padding-bottom: 4px;
+		border-bottom: 1px solid var(--divider);
+	}
+	.daily-col-min {
+		grid-column: 4;
+		min-width: 36px;
+		text-align: right;
+	}
+	.daily-col-max {
+		grid-column: 6;
+		min-width: 36px;
+		text-align: right;
+	}
+	@media (max-width: 380px) {
+		.daily-cols { gap: 4px; }
 	}
 	@media (min-width: 760px) {
 		.home {

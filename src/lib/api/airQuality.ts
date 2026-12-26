@@ -86,16 +86,27 @@ export async function getAirQuality(
 	return data?.aqi ?? null;
 }
 
+export type AirQualityResult =
+	| { status: 'loaded'; data: AirQualityData }
+	| { status: 'empty'; data: null }
+	| { status: 'error'; data: null };
+
+export function hasAnyAirQualityData(data: AirQualityData | null): boolean {
+	if (!data) return false;
+	if (data.aqi !== null) return true;
+	if (Object.values(data.pollutants).some((v) => v !== null)) return true;
+	return Object.values(data.pollen).some((v) => v !== null);
+}
+
 /**
- * Best-effort detailed Air Quality and Pollen lookup.
- * Resolves to null on network failure, timeout, or invalid format.
+ * Best-effort detailed Air Quality and Pollen lookup returning explicit status.
  */
-export async function getDetailedAirQuality(
+export async function getDetailedAirQualityResult(
 	latitude: number,
 	longitude: number,
 	externalSignal?: AbortSignal
-): Promise<AirQualityData | null> {
-	if (externalSignal?.aborted) return null;
+): Promise<AirQualityResult> {
+	if (externalSignal?.aborted) return { status: 'error', data: null };
 
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -111,12 +122,29 @@ export async function getDetailedAirQuality(
 		const res = await fetch(`${AIR_QUALITY_URL}?${params.toString()}`, {
 			signal: controller.signal
 		});
-		if (!res.ok) return null;
-		return normalizeDetailedAirQuality(await res.json());
+		if (!res.ok) return { status: 'error', data: null };
+		const data = normalizeDetailedAirQuality(await res.json());
+		if (!data || !hasAnyAirQualityData(data)) {
+			return { status: 'empty', data: null };
+		}
+		return { status: 'loaded', data };
 	} catch {
-		return null;
+		return { status: 'error', data: null };
 	} finally {
 		clearTimeout(timer);
 		externalSignal?.removeEventListener('abort', onExternalAbort);
 	}
+}
+
+/**
+ * Best-effort detailed Air Quality and Pollen lookup.
+ * Resolves to null on network failure, timeout, or invalid format.
+ */
+export async function getDetailedAirQuality(
+	latitude: number,
+	longitude: number,
+	externalSignal?: AbortSignal
+): Promise<AirQualityData | null> {
+	const result = await getDetailedAirQualityResult(latitude, longitude, externalSignal);
+	return result.status === 'loaded' ? result.data : null;
 }
