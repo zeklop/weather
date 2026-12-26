@@ -114,5 +114,56 @@ describe('marine API client', () => {
 
 			clearMarineCache();
 		});
+
+		it('retries after HTTP 500 and refreshes after FRESH_MS expires', async () => {
+			clearMarineCache();
+			vi.stubGlobal('window', {});
+			vi.useFakeTimers();
+			try {
+				vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+
+				(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+					new Response('err', { status: 500 })
+				);
+				expect(await loadMarineDataShared(52.3676, 4.9041)).toBeNull();
+
+				(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+					new Response(
+						JSON.stringify({ current: { sea_surface_temperature: 8.5, wave_height: 0.6 } }),
+						{ status: 200 }
+					)
+				);
+				expect(await loadMarineDataShared(52.3676, 4.9041)).toEqual({
+					seaTemperature: 8.5,
+					waveHeight: 0.6
+				});
+				expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+
+				// Before FRESH_MS: reuse cache
+				vi.advanceTimersByTime(14 * 60 * 1000);
+				expect(await loadMarineDataShared(52.3676, 4.9041)).toEqual({
+					seaTemperature: 8.5,
+					waveHeight: 0.6
+				});
+				expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+
+				// Past FRESH_MS: refetch
+				vi.advanceTimersByTime(2 * 60 * 1000);
+				(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+					new Response(
+						JSON.stringify({ current: { sea_surface_temperature: 10.1, wave_height: 1.1 } }),
+						{ status: 200 }
+					)
+				);
+				expect(await loadMarineDataShared(52.3676, 4.9041)).toEqual({
+					seaTemperature: 10.1,
+					waveHeight: 1.1
+				});
+				expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+			} finally {
+				vi.useRealTimers();
+				clearMarineCache();
+			}
+		});
 	});
 });

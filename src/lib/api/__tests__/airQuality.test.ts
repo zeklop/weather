@@ -220,5 +220,45 @@ describe('airQuality API client', () => {
 
 			clearAirQualityCache();
 		});
+
+		it('retries after HTTP 500 and refreshes after FRESH_MS expires', async () => {
+			clearAirQualityCache();
+			vi.stubGlobal('window', {});
+			vi.useFakeTimers();
+			try {
+				vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+
+				(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+					new Response('err', { status: 500 })
+				);
+				const failed = await loadAirQualityShared(52.3676, 4.9041);
+				expect(failed.status).toBe('error');
+
+				(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+					new Response(JSON.stringify({ current: { european_aqi: 25 } }), { status: 200 })
+				);
+				const recovered = await loadAirQualityShared(52.3676, 4.9041);
+				expect(recovered).toMatchObject({ status: 'loaded', data: { aqi: 25 } });
+				expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+
+				// Before FRESH_MS: reuse cache
+				vi.advanceTimersByTime(FRESH_MS - 1000);
+				const stillFresh = await loadAirQualityShared(52.3676, 4.9041);
+				expect(stillFresh.data?.aqi).toBe(25);
+				expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+
+				// Past FRESH_MS: refetch
+				vi.advanceTimersByTime(2000);
+				(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+					new Response(JSON.stringify({ current: { european_aqi: 35 } }), { status: 200 })
+				);
+				const refreshed = await loadAirQualityShared(52.3676, 4.9041);
+				expect(refreshed.data?.aqi).toBe(35);
+				expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+			} finally {
+				vi.useRealTimers();
+				clearAirQualityCache();
+			}
+		});
 	});
 });

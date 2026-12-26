@@ -5,6 +5,7 @@
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { getLocationStore } from '$lib/stores/location.svelte';
 	import { getCachedAirQuality, loadAirQualityShared } from '$lib/api/airQuality';
+	import { geoId } from '$lib/api/geocoding';
 	import { t } from '$lib/i18n';
 	import { buildRangeGradient, getRangeBarGeometry, getTempColor } from '$lib/weather/tempRange';
 	import Landscape from '$lib/components/Landscape.svelte';
@@ -218,32 +219,41 @@
 		return day ? visual.iconDay : visual.iconNight;
 	}
 
-	const canLoadExtras = $derived(Boolean(payload) && !isExpired);
-
 	// Best-effort AQI per active location with explicit loading/empty/error states
 	// and shared cache/in-flight deduplication across warm tab switches.
 	let airQualityData = $state<AirQualityData | null>(null);
 	let airQualityStatus = $state<'loading' | 'loaded' | 'empty' | 'error'>('loading');
 	let airQualityReqId = 0;
+	let lastAirQualityKey: string | null = null;
 	$effect(() => {
 		const loc = location.current;
+		const key = geoId(loc.latitude, loc.longitude);
+		// Track the payload object itself so PTR / refresh after HTTP 500 or past
+		// FRESH_MS re-evaluates the cache even when Boolean(payload) stays true.
+		const activePayload = store.payload;
 		const reqId = ++airQualityReqId;
-		if (!canLoadExtras || !settings.visibleSections.airQuality) {
+		if (!activePayload || isExpired || !settings.visibleSections.airQuality) {
 			airQualityData = null;
 			airQualityStatus = 'empty';
+			lastAirQualityKey = null;
 			return;
 		}
+		const sameCity = lastAirQualityKey === key;
+		lastAirQualityKey = key;
 		const cached = getCachedAirQuality(loc.latitude, loc.longitude);
 		if (cached) {
 			airQualityData = cached.data;
 			airQualityStatus = 'loaded';
 			return;
 		}
-		airQualityData = null;
-		airQualityStatus = 'loading';
+		if (!sameCity || airQualityData === null) {
+			airQualityData = null;
+			airQualityStatus = 'loading';
+		}
 		let cancelled = false;
 		loadAirQualityShared(loc.latitude, loc.longitude).then((result) => {
 			if (cancelled || reqId !== airQualityReqId) return;
+			if (result.status === 'error' && sameCity && airQualityData !== null) return;
 			airQualityData = result.data;
 			airQualityStatus = result.status;
 		});
@@ -255,22 +265,33 @@
 	// Best-effort Marine data (sea temp/waves) for coastal locations
 	let marineData = $state<MarineData | null>(null);
 	let marineReqId = 0;
+	let lastMarineKey: string | null = null;
 	$effect(() => {
 		const loc = location.current;
+		const key = geoId(loc.latitude, loc.longitude);
+		// Track the payload object itself so PTR / refresh after HTTP 500 or past
+		// FRESH_MS re-evaluates the cache even when Boolean(payload) stays true.
+		const activePayload = store.payload;
 		const reqId = ++marineReqId;
-		if (!canLoadExtras || !settings.visibleSections.marine) {
+		if (!activePayload || isExpired || !settings.visibleSections.marine) {
 			marineData = null;
+			lastMarineKey = null;
 			return;
 		}
+		const sameCity = lastMarineKey === key;
+		lastMarineKey = key;
 		const cached = getCachedMarineData(loc.latitude, loc.longitude);
 		if (cached) {
 			marineData = cached;
 			return;
 		}
-		marineData = null;
+		if (!sameCity) {
+			marineData = null;
+		}
 		let cancelled = false;
 		loadMarineDataShared(loc.latitude, loc.longitude).then((value) => {
 			if (cancelled || reqId !== marineReqId) return;
+			if (value === null && sameCity && marineData !== null) return;
 			marineData = value;
 		});
 		return () => {
