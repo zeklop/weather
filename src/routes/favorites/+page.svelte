@@ -410,7 +410,7 @@
 	}
 
 	.fav-main:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.fav-handle {
@@ -442,7 +442,7 @@
 	}
 
 	.fav-row.dragging {
-		background: var(--divider);
+		background: var(--surface-control);
 		border-radius: var(--radius-control);
 		opacity: 0.85;
 	}
@@ -525,7 +525,7 @@
 	}
 
 	.fav-remove:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.fav-trash {
@@ -556,7 +556,7 @@
 	}
 
 	.add-city-btn:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.icon-plus {

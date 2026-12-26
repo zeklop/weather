@@ -1,6 +1,6 @@
 import type { ForecastPayload } from '$lib/types';
 import type { Language } from '$lib/i18n/translations';
-import { getWallNow, getHourStartIdx, precipitationWindow } from './now';
+import { getWallNow, getHourStartIdx, precipitationWindow, wallEpoch } from './now';
 import { getWeatherVisual } from './wmo';
 import { t } from '$lib/i18n';
 import { activeUnits } from './unitsState.svelte';
@@ -88,6 +88,53 @@ export function formatEventTiming(
 	return lang === 'ru' ? `Ожидается с ${startTime}` : `Expected from ${startTime}`;
 }
 
+function shiftIsoHours(iso: string, deltaHours: number): string {
+	return new Date(wallEpoch(iso) + deltaHours * 3_600_000).toISOString().slice(0, 16);
+}
+
+/**
+ * Formats the first contiguous preceding-hour precipitation interval (Open-Meteo
+ * `precipitation` / `precipitation_probability` cover [T - 1h, T]).
+ * Skips intervals already ended at `nowIso` and never invents an end on the window boundary.
+ */
+export function formatPrecipIntervalTiming(
+	matchingFlags: boolean[],
+	endTimes: string[],
+	nowIso: string,
+	lang: Language
+): string | undefined {
+	const nowHour = nowIso.slice(0, 13);
+	const startIdx = matchingFlags.findIndex(
+		(flag, i) => flag && !!endTimes[i] && endTimes[i]!.slice(0, 13) > nowHour
+	);
+	if (startIdx === -1 || !endTimes[startIdx]) return undefined;
+
+	let endIdx = startIdx;
+	while (endIdx + 1 < matchingFlags.length && matchingFlags[endIdx + 1]) {
+		endIdx++;
+	}
+
+	const startIso = shiftIsoHours(endTimes[startIdx]!, -1);
+	const startTime = startIso.slice(11, 16);
+	const endTime = endTimes[endIdx]!.slice(11, 16);
+	const hasConfirmedEnd = endIdx + 1 < matchingFlags.length && !matchingFlags[endIdx + 1];
+
+	if (startIso.slice(0, 13) <= nowHour) {
+		if (hasConfirmedEnd) {
+			return lang === 'ru' ? `До ${endTime}` : `By ${endTime}`;
+		}
+		return lang === 'ru' ? 'В ближайший час' : 'Within the hour';
+	}
+
+	if (hasConfirmedEnd) {
+		return lang === 'ru'
+			? `Ожидается с ${startTime} до ${endTime}`
+			: `Expected from ${startTime} to ${endTime}`;
+	}
+
+	return lang === 'ru' ? `Ожидается с ${startTime}` : `Expected from ${startTime}`;
+}
+
 export type AlertOptions = {
 	lang?: Language;
 	nowMs?: number;
@@ -158,10 +205,10 @@ export function evaluateWeatherAlerts(
 				const visual = getWeatherVisual(precipHour.weatherCode, lang);
 				const title = t('alerts.precipitationTitle', lang);
 				const message = precipitationWindow(precipHour, lang);
-				const timing = formatEventTiming(
+				const timing = formatPrecipIntervalTiming(
 					precipFlags,
 					upcomingHours.map((h) => h.time),
-					false,
+					nowIso,
 					lang
 				);
 				const prob = precipHour.precipitationProbability;

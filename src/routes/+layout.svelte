@@ -532,7 +532,7 @@
 	}
 
 	.icon-btn:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.icon-btn.favorited {
@@ -615,7 +615,7 @@
 	.nav-icon { width: 23px; height: 23px; stroke-width: 1.8; }
 	.active .nav-icon { stroke-width: 2.25; }
 	@media (hover: hover) {
-		.nav-item:not(.active):hover, .icon-btn:hover { background: var(--divider); }
+		.nav-item:not(.active):hover, .icon-btn:hover { background: var(--surface-control); }
 	}
 	@media (max-height: 490px) and (orientation: landscape) {
 		.nav-item { flex-direction: row; gap: 5px; min-height: 44px; }

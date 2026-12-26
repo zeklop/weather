@@ -505,7 +505,7 @@
 	}
 
 	.clear-btn:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.clear-icon {
@@ -526,7 +526,7 @@
 	}
 
 	.close-btn:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.close-btn .icon {
@@ -572,7 +572,13 @@
 	}
 
 	.result-row.highlighted {
-		background: var(--divider);
+		background: var(--surface-control);
+	}
+	@media (prefers-contrast: more) {
+		.result-row.highlighted {
+			outline: 2px solid var(--text-primary);
+			outline-offset: -2px;
+		}
 	}
 
 	.pin {

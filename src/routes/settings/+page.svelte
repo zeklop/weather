@@ -687,7 +687,7 @@
 	}
 
 	.row-btn:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.row-value-action {
@@ -783,7 +783,7 @@
 	}
 
 	.geo-btn:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.geo-btn:disabled {
@@ -952,7 +952,7 @@
 	}
 
 	.move-btn:hover:not(:disabled) {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.move-btn:disabled {
@@ -980,8 +980,8 @@
 		width: 48px;
 		height: 28px;
 		border-radius: 14px;
-		background: var(--divider);
-		border: none;
+		background: var(--surface-control);
+		border: 1px solid var(--border);
 		padding: 2px;
 		cursor: pointer;
 		position: relative;
@@ -993,14 +993,15 @@
 
 	.toggle-switch.active {
 		background: var(--accent);
+		border-color: var(--accent);
 	}
 
 	.toggle-thumb {
-		width: 24px;
-		height: 24px;
-		border-radius: 12px;
+		width: 22px;
+		height: 22px;
+		border-radius: 11px;
 		background: #fff;
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 		transform: translateX(0);
 		transition: transform 0.2s ease;
 		display: block;
@@ -1008,6 +1009,19 @@
 
 	.toggle-switch.active .toggle-thumb {
 		transform: translateX(20px);
+	}
+
+	@media (prefers-contrast: more) {
+		.toggle-switch {
+			border: 2px solid var(--text-primary);
+			padding: 1px;
+		}
+		.toggle-switch:not(.active) .toggle-thumb {
+			border: 1px solid var(--text-primary);
+		}
+		.toggle-switch.active {
+			border-color: var(--text-primary);
+		}
 	}
 
 	.toggle-switch:disabled {

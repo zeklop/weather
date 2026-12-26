@@ -247,7 +247,7 @@
 	}
 
 	.dismiss-btn:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.dismiss-icon {

@@ -281,7 +281,7 @@
 	}
 
 	.close-btn:active {
-		background: var(--divider);
+		background: var(--surface-control);
 	}
 
 	.close-btn .icon {

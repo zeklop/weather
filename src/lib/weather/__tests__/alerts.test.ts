@@ -3,6 +3,7 @@ import type { ForecastPayload } from '../../types';
 import {
 	evaluateWeatherAlerts,
 	formatEventTiming,
+	formatPrecipIntervalTiming,
 	type AlertOptions,
 	type WeatherAlert
 } from '../alerts';
@@ -516,5 +517,84 @@ describe('evaluateWeatherAlerts - H2 timing, intervals, timezones & fetchedAt', 
 		// Past last hour in payload -> stale -> no alerts
 		const expiredMs = Date.UTC(2026, 7, 21, 12, 0);
 		expect(evaluateWeatherAlerts(payload, { lang: 'en', nowMs: expiredMs })).toEqual([]);
+	});
+
+	it('aligns precipitation alert interval with Open-Meteo preceding-hour semantics and precipitationWindow', () => {
+		const payload = createMockPayload();
+		// now is 14:15 Moscow -> hourStartIdx is 14:00 (interval 13:00-14:00 already ended).
+		// upcomingHours[0] = 15:00 (interval 14:00-15:00), upcomingHours[1] = 16:00 (dry).
+		payload.hourly[1]!.precipitationProbability = 70;
+		payload.hourly[1]!.weatherCode = 61;
+
+		const nowMs = Date.UTC(2026, 7, 20, 11, 15);
+		const ru = evaluateWeatherAlerts(payload, { lang: 'ru', nowMs, quietHours: false });
+		const ruPrecip = ru.find((a) => a.type === 'precipitation');
+		expect(ruPrecip?.message).toBe('До 15:00 возможен дождь · 70%');
+		expect(ruPrecip?.timing).toBe('До 15:00');
+
+		const en = evaluateWeatherAlerts(payload, { lang: 'en', nowMs, quietHours: false });
+		const enPrecip = en.find((a) => a.type === 'precipitation');
+		expect(enPrecip?.message).toBe('Rain possible by 15:00 · 70%');
+		expect(enPrecip?.timing).toBe('By 15:00');
+	});
+
+	it('handles future precipitation interval, boundary, gaps, ended intervals, and midnight crossing', () => {
+		// Ended interval at 14:00 (13:00-14:00) is ignored when now is 14:15
+		expect(
+			formatPrecipIntervalTiming(
+				[true, false, true, false],
+				['2026-08-20T14:00', '2026-08-20T15:00', '2026-08-20T16:00', '2026-08-20T17:00'],
+				'2026-08-20T14:15',
+				'ru'
+			)
+		).toBe('Ожидается с 15:00 до 16:00');
+
+		// Window boundary without confirmed end does not invent end time
+		expect(
+			formatPrecipIntervalTiming(
+				[false, true],
+				['2026-08-20T15:00', '2026-08-20T16:00'],
+				'2026-08-20T14:15',
+				'ru'
+			)
+		).toBe('Ожидается с 15:00');
+
+		// Ongoing hour reaching window boundary
+		expect(
+			formatPrecipIntervalTiming(
+				[true, true],
+				['2026-08-20T15:00', '2026-08-20T16:00'],
+				'2026-08-20T14:15',
+				'en'
+			)
+		).toBe('Within the hour');
+
+		// Midnight crossing: 00:00 covers 23:00-00:00
+		expect(
+			formatPrecipIntervalTiming(
+				[false, true, false],
+				['2026-08-20T23:00', '2026-08-21T00:00', '2026-08-21T01:00'],
+				'2026-08-20T22:15',
+				'ru'
+			)
+		).toBe('Ожидается с 23:00 до 00:00');
+		expect(
+			formatPrecipIntervalTiming(
+				[true, false],
+				['2026-08-21T00:00', '2026-08-21T01:00'],
+				'2026-08-20T23:15',
+				'ru'
+			)
+		).toBe('До 00:00');
+
+		// Instantaneous thunderstorm is NOT shifted by -1h
+		expect(
+			formatEventTiming(
+				[false, true, true, false],
+				['2026-08-20T14:00', '2026-08-20T15:00', '2026-08-20T16:00', '2026-08-20T17:00'],
+				false,
+				'ru'
+			)
+		).toBe('Ожидается с 15:00 до 17:00');
 	});
 });

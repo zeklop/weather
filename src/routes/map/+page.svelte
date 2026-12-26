@@ -1151,12 +1151,17 @@
 		height: 44px;
 		border-radius: 50%;
 		border: none;
-		background: var(--divider);
+		background: var(--surface-control);
 		color: var(--text-primary);
 		display: grid;
 		place-items: center;
 		cursor: pointer;
 		transition: background 0.15s ease;
+	}
+	@media (prefers-contrast: more) {
+		.step-btn {
+			border: 1px solid var(--text-primary);
+		}
 	}
 
 	.step-btn:hover {
