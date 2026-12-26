@@ -14,6 +14,9 @@ export default defineConfig(({ mode }) => {
 		// Expose PUBLIC_* vars on import.meta.env (used by pushManager and /stats for
 		// PUBLIC_PUSH_WORKER_URL / PUBLIC_VAPID_KEY); Vite's default prefix is VITE_ only.
 		envPrefix: ['VITE_', 'PUBLIC_'],
+		worker: {
+			format: 'es'
+		},
 		define: {
 			__BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10))
 		},
@@ -79,7 +82,7 @@ export default defineConfig(({ mode }) => {
 				showMaximumFileSizeToCacheInBytesWarning: true,
 				workbox: {
 					maximumFileSizeToCacheInBytes: 700 * 1024,
-					globIgnores: ['**/icons-comparison.*'],
+					globIgnores: ['**/icons-comparison.*', '**/workers/maplibreWorker-*.js'],
 					cleanupOutdatedCaches: true,
 					importScripts: [`${urlBase}sw-push.js`],
 					// Exact precached home URL (vite.base is normalized to end with '/', matching the

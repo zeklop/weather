@@ -179,6 +179,11 @@ export interface Translations {
 		next: string;
 		timeline: string;
 		unavailable: string;
+		basemapUnavailable: string;
+		loadingFrame: string;
+		loadingTarget: string;
+		frameTimeout: string;
+		stop: string;
 		recenter: string;
 		zoomIn: string;
 		zoomOut: string;
@@ -568,6 +573,11 @@ export const translations: Record<Language, Translations> = {
 			next: 'Next frame',
 			timeline: 'Precipitation timeline',
 			unavailable: 'Could not load the map.',
+			basemapUnavailable: 'Map tiles could not load.',
+			loadingFrame: 'Loading frame…',
+			loadingTarget: 'Loading {time}…',
+			frameTimeout: 'Frame took too long to load.',
+			stop: 'Stop',
 			recenter: 'My city',
 			zoomIn: 'Zoom in',
 			zoomOut: 'Zoom out',
@@ -955,6 +965,11 @@ export const translations: Record<Language, Translations> = {
 			next: 'Следующий кадр',
 			timeline: 'Время осадков',
 			unavailable: 'Не удалось загрузить карту.',
+			basemapUnavailable: 'Не удалось загрузить подложку карты.',
+			loadingFrame: 'Загружаем кадр…',
+			loadingTarget: 'Загружаем {time}…',
+			frameTimeout: 'Кадр не загрузился вовремя.',
+			stop: 'Остановить',
 			recenter: 'Мой город',
 			zoomIn: 'Увеличить',
 			zoomOut: 'Уменьшить',

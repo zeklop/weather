@@ -99,6 +99,113 @@ export function getRadarTileUrl(
 	return `${cleanHost}${cleanPath}/${size}/{z}/{x}/{y}/${color}/${smooth}_${snow}.png`;
 }
 
+export interface RadarFrameDisplayTime {
+	time: string;
+	age: string;
+	full: string;
+}
+
+function resolveTimeZone(timeZone: string | undefined): string | undefined {
+	if (!timeZone) return undefined;
+	try {
+		new Intl.DateTimeFormat('en-GB', { timeZone }).format(0);
+		return timeZone;
+	} catch {
+		return undefined;
+	}
+}
+
+function formatAgeLabel(diffMinutes: number, lang: 'ru' | 'en'): string {
+	if (Math.abs(diffMinutes) <= 3) {
+		return lang === 'ru' ? 'Сейчас' : 'Now';
+	}
+	const abs = Math.abs(diffMinutes);
+	const hours = Math.floor(abs / 60);
+	const mins = abs % 60;
+	const duration =
+		hours === 0
+			? lang === 'ru'
+				? `${mins} мин`
+				: `${mins}m`
+			: mins === 0
+				? lang === 'ru'
+					? `${hours} ч`
+					: `${hours}h`
+				: lang === 'ru'
+					? `${hours} ч ${mins} мин`
+					: `${hours}h ${mins}m`;
+	if (diffMinutes < 0) {
+		return lang === 'ru' ? `${duration} назад` : `${duration} ago`;
+	}
+	return lang === 'ru' ? `через ${duration}` : `in ${duration}`;
+}
+
+function localDayKey(ms: number, timeZone: string | undefined): string {
+	const fmt = new Intl.DateTimeFormat('en-CA', {
+		timeZone,
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	});
+	return fmt.format(ms);
+}
+
+/**
+ * Formats a Unix timestamp (seconds) as a local HH:MM clock string in the given city timezone.
+ */
+export function formatFrameClock(timestampSec: number, timeZone?: string): string {
+	const tz = resolveTimeZone(timeZone);
+	return new Intl.DateTimeFormat('en-GB', {
+		timeZone: tz,
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23'
+	}).format(timestampSec * 1000);
+}
+
+/**
+ * Formats a radar frame Unix timestamp into local city clock time (primary) and relative age (secondary).
+ */
+export function formatRadarFrameTime(
+	timestampSec: number,
+	timeZone?: string,
+	nowMs: number = Date.now(),
+	lang: 'ru' | 'en' = 'ru'
+): RadarFrameDisplayTime {
+	const frameMs = timestampSec * 1000;
+	const tz = resolveTimeZone(timeZone);
+	const clock = formatFrameClock(timestampSec, tz);
+	const frameDay = localDayKey(frameMs, tz);
+	const nowDay = localDayKey(nowMs, tz);
+	let time = clock;
+
+	if (frameDay !== nowDay) {
+		const diffDays = Math.round(
+			(Date.parse(frameDay + 'T00:00:00Z') - Date.parse(nowDay + 'T00:00:00Z')) / 86_400_000
+		);
+		if (diffDays === -1) {
+			time = lang === 'ru' ? `вчера, ${clock}` : `Yesterday, ${clock}`;
+		} else if (diffDays === 1) {
+			time = lang === 'ru' ? `завтра, ${clock}` : `Tomorrow, ${clock}`;
+		} else {
+			const shortDate = new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-GB', {
+				timeZone: tz,
+				day: 'numeric',
+				month: 'short'
+			}).format(frameMs);
+			time = `${shortDate}, ${clock}`;
+		}
+	}
+
+	const diffMinutes = Math.round((frameMs - nowMs) / 60000);
+	const age = formatAgeLabel(diffMinutes, lang);
+	return {
+		time,
+		age,
+		full: `${time} · ${age}`
+	};
+}
+
 /**
  * Formats a radar frame Unix timestamp into a readable label (e.g. "Сейчас", "-20 мин", "+10 мин" or "14:20").
  */

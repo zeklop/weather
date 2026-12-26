@@ -5,9 +5,14 @@
 	import { isUnnamedLocation } from '$lib/stores/favorites.svelte';
 	import { t } from '$lib/i18n';
 	import { createBasemapStyle, updateRadarLayer, RADAR_LAYER_ID, RADAR_SOURCE_ID, OSM_TILES } from '$lib/map/weatherLayer';
-	import { fetchRainViewerData, formatRadarFrameLabel } from '$lib/map/rainviewer';
+	import { fetchRainViewerData, formatFrameClock, formatRadarFrameTime } from '$lib/map/rainviewer';
 	import { forecastFrames, forecastInterval, hasRadarCoverage, type PrecipitationFrame } from '$lib/map/precipitation';
+	import maplibreWorkerUrl from '$lib/map/maplibreWorker?worker&url';
 	import 'maplibre-gl/dist/maplibre-gl.css';
+
+	const BASEMAP_TIMEOUT_MS = 10_000;
+	const FRAME_TIMEOUT_MS = 8_000;
+	const FRAME_STEP_MS = 650;
 
 	const settings = getSettingsStore();
 	const location = getLocationStore();
@@ -22,14 +27,18 @@
 
 	let frames = $state<PrecipitationFrame[]>([]);
 	let activeFrameIndex = $state(0);
+	let displayedFrameIndex = $state(0);
 	let isPlaying = $state(false);
 	let layerType = $state<'precipitation' | 'standard'>('precipitation');
 
 	let isMapLoading = $state(true);
+	let initError = $state(false);
 	let loadingFrames = $state(true);
 	let overlayError = $state(false);
+	let baseLoading = $state(false);
 	let baseError = $state(false);
-	let loadingTiles = $state(false);
+	let frameLoading = $state(false);
+	let frameTimedOut = $state(false);
 	// Sample thresholds from the GeoMet RDPA-WXO hourly precipitation legend (mm).
 	const scale = [
 		[0.1, '#97cafd'], [0.5, '#0097fd'], [1, '#002dfd'], [2.5, '#00fd65'],
@@ -39,53 +48,212 @@
 	const cityZoom = $derived(forecast ? 5 : 8);
 	const layerName = $derived(t(forecast ? 'map.precipForecast' : 'map.radar', lang));
 
-	let playTimer: ReturnType<typeof setInterval> | null = null;
+	let playTimer: ReturnType<typeof setTimeout> | null = null;
+	let frameTimer: ReturnType<typeof setTimeout> | null = null;
+	let basemapTimer: ReturnType<typeof setTimeout> | null = null;
 	let destroyed = false;
+	let cityToken = 0;
+	let lastCityId = $state('');
 	let now = $state(Date.now());
 	let lastRequest = 0;
 	let ready = $state(false);
+	let styleReady = false;
+	let loadedTileUrl = '';
+	let pendingTileUrl = '';
+
+	function formatFrame(frame: PrecipitationFrame | null) {
+		if (!frame) return { time: '', age: '', full: '' };
+		if (forecast) {
+			const interval = forecastInterval(frame.time, location.current.timezone);
+			return { time: interval, age: '', full: interval };
+		}
+		return formatRadarFrameTime(frame.time, location.current.timezone, now, lang);
+	}
 
 	const activeFrame = $derived<PrecipitationFrame | null>(
 		frames.length > 0 && frames[activeFrameIndex] ? frames[activeFrameIndex]! : null
 	);
 
-	const activeLabel = $derived<string>(
-		!activeFrame ? '' : forecast
-			? forecastInterval(activeFrame.time, location.current.timezone)
-			: formatRadarFrameLabel(activeFrame.time, now, lang)
+	const displayedFrame = $derived<PrecipitationFrame | null>(
+		frames.length > 0 && frames[displayedFrameIndex] ? frames[displayedFrameIndex]! : activeFrame
 	);
 
-	function updateOverlay() {
-		if (!mapInstance || frames.length === 0 || !frames[activeFrameIndex]) return;
+	const displayedTime = $derived(formatFrame(displayedFrame));
+	const targetTime = $derived(formatFrame(activeFrame));
+
+	const isFrameTransition = $derived(
+		frameLoading && activeFrameIndex !== displayedFrameIndex && Boolean(targetTime.time)
+	);
+
+	const loadingStatusLabel = $derived(
+		isFrameTransition
+			? t('map.loadingTarget', lang).replace('{time}', targetTime.time)
+			: t('map.loadingFrame', lang)
+	);
+
+	const timelineEdgeLabels = $derived.by(() => {
+		if (frames.length === 0) return { start: '', mid: '', end: '' };
+		const tz = location.current.timezone;
+		const first = frames[0]!;
+		const last = frames[frames.length - 1]!;
+		const mid = frames[Math.floor((frames.length - 1) / 2)]!;
+		const startSec = forecast ? first.time - 3600 : first.time;
+		const midSec = forecast ? mid.time - 3600 : mid.time;
+		return {
+			start: formatFrameClock(startSec, tz),
+			mid: frames.length > 2 ? formatFrameClock(midSec, tz) : '',
+			end: formatFrameClock(last.time, tz)
+		};
+	});
+
+	function clearPlayTimer() {
+		if (playTimer) {
+			clearTimeout(playTimer);
+			playTimer = null;
+		}
+	}
+
+	function clearFrameTimer() {
+		if (frameTimer) {
+			clearTimeout(frameTimer);
+			frameTimer = null;
+		}
+	}
+
+	function clearBasemapTimer() {
+		if (basemapTimer) {
+			clearTimeout(basemapTimer);
+			basemapTimer = null;
+		}
+	}
+
+	function startBasemapTimer() {
+		clearBasemapTimer();
+		baseLoading = true;
+		basemapTimer = setTimeout(() => {
+			if (destroyed || !baseLoading) return;
+			baseLoading = false;
+			baseError = true;
+		}, BASEMAP_TIMEOUT_MS);
+	}
+
+	function scheduleNextPlayTick() {
+		clearPlayTimer();
+		if (!isPlaying || destroyed || document.hidden || frames.length <= 1) return;
+		playTimer = setTimeout(() => {
+			if (!isPlaying || destroyed || document.hidden || frames.length <= 1) return;
+			const nextIndex = (activeFrameIndex + 1) % frames.length;
+			requestFrame(nextIndex);
+		}, FRAME_STEP_MS);
+	}
+
+	function finishPendingFrame() {
+		clearFrameTimer();
+		const finishedUrl = pendingTileUrl;
+		pendingTileUrl = '';
+		frameLoading = false;
+		frameTimedOut = false;
+		if (finishedUrl) {
+			loadedTileUrl = finishedUrl;
+		}
+		displayedFrameIndex = activeFrameIndex;
+		if (isPlaying && !overlayError && !destroyed && !document.hidden) {
+			scheduleNextPlayTick();
+		}
+	}
+
+	function updateOverlay(): boolean {
+		if (!mapInstance || frames.length === 0 || !frames[activeFrameIndex]) return false;
 		const frame = frames[activeFrameIndex]!;
-		if (overlayError) return;
+		if (overlayError) return false;
+		if (!styleReady && !mapInstance.isStyleLoaded?.()) {
+			return true;
+		}
 		try {
 			updateRadarLayer(mapInstance, frame.tileUrl, 0.75, layerType === 'precipitation', forecast);
+			return true;
 		} catch {
 			failOverlay();
+			return false;
 		}
+	}
+
+	function requestFrame(index: number) {
+		if (frames.length === 0) return;
+		const clamped = Math.max(0, Math.min(frames.length - 1, index));
+		activeFrameIndex = clamped;
+		frameTimedOut = false;
+		clearFrameTimer();
+		clearPlayTimer();
+
+		const frame = frames[clamped]!;
+		if (layerType !== 'precipitation' || overlayError || !mapInstance) return;
+
+		if (frame.tileUrl === loadedTileUrl && !pendingTileUrl) {
+			frameLoading = false;
+			displayedFrameIndex = clamped;
+			if (isPlaying) scheduleNextPlayTick();
+			return;
+		}
+
+		pendingTileUrl = frame.tileUrl;
+		frameLoading = true;
+		if (!updateOverlay()) return;
+
+		frameTimer = setTimeout(() => {
+			if (destroyed || !frameLoading) return;
+			pause();
+			frameLoading = false;
+			frameTimedOut = true;
+			pendingTileUrl = '';
+		}, FRAME_TIMEOUT_MS);
 	}
 
 	function failOverlay() {
 		pause();
+		clearFrameTimer();
+		pendingTileUrl = '';
+		frameLoading = false;
+		frameTimedOut = false;
 		overlayError = true;
 		if (mapInstance?.getLayer(RADAR_LAYER_ID)) {
 			mapInstance.setLayoutProperty(RADAR_LAYER_ID, 'visibility', 'none');
 		}
 	}
 
-	function retry() {
-		if (!ready) {
+	function retryBasemap() {
+		if (!mapInstance) {
 			void initMap();
-		} else if (baseError) {
-			baseError = false;
-			mapInstance.getSource('basemap').setTiles(OSM_TILES);
-		} else if (activeFrame && mapInstance.getSource(RADAR_SOURCE_ID)) {
+			return;
+		}
+		baseError = false;
+		startBasemapTimer();
+		const src = mapInstance.getSource('basemap');
+		if (src?.setTiles) {
+			src.setTiles(OSM_TILES);
+		}
+	}
+
+	function retry() {
+		if (initError || !ready) {
+			void initMap();
+		} else if (frameTimedOut && activeFrame) {
+			frameTimedOut = false;
+			pendingTileUrl = '';
+			const src = mapInstance?.getSource(RADAR_SOURCE_ID);
+			if (src?.setTiles) {
+				src.setTiles([activeFrame.tileUrl]);
+			}
+			requestFrame(activeFrameIndex);
+		} else if (activeFrame && mapInstance?.getSource(RADAR_SOURCE_ID)) {
 			overlayError = false;
+			frameTimedOut = false;
+			loadedTileUrl = '';
+			pendingTileUrl = '';
 			mapInstance.getSource(RADAR_SOURCE_ID).setTiles([activeFrame.tileUrl]);
-			updateOverlay();
+			requestFrame(activeFrameIndex);
 		} else {
-			void loadFrames();
+			void loadPrecipitationForCity(location.current);
 		}
 	}
 
@@ -98,50 +266,47 @@
 	}
 
 	function play() {
-		if (frames.length <= 1) return;
+		if (frames.length <= 1 || overlayError || layerType !== 'precipitation') return;
 		isPlaying = true;
-		if (playTimer) clearInterval(playTimer);
-
-		playTimer = setInterval(() => {
-			if (frames.length === 0 || !mapInstance.areTilesLoaded()) return;
-			activeFrameIndex = (activeFrameIndex + 1) % frames.length;
-			updateOverlay();
-		}, 650);
+		frameTimedOut = false;
+		if (frameLoading) return;
+		const nextIndex = activeFrameIndex === frames.length - 1 ? 0 : activeFrameIndex + 1;
+		requestFrame(nextIndex);
 	}
 
 	function pause() {
 		isPlaying = false;
-		if (playTimer) {
-			clearInterval(playTimer);
-			playTimer = null;
+		clearPlayTimer();
+		if (frameLoading) {
+			clearFrameTimer();
+			frameLoading = false;
+			pendingTileUrl = '';
 		}
 	}
 
 	function selectFrame(index: number) {
 		pause();
-		activeFrameIndex = Math.max(0, Math.min(frames.length - 1, index));
-		updateOverlay();
+		requestFrame(index);
 	}
 
 	function nextFrame() {
 		pause();
 		if (frames.length === 0) return;
-		activeFrameIndex = (activeFrameIndex + 1) % frames.length;
-		updateOverlay();
+		requestFrame((activeFrameIndex + 1) % frames.length);
 	}
 
 	function prevFrame() {
 		pause();
 		if (frames.length === 0) return;
-		activeFrameIndex = (activeFrameIndex - 1 + frames.length) % frames.length;
-		updateOverlay();
+		requestFrame((activeFrameIndex - 1 + frames.length) % frames.length);
 	}
 
 	function toggleLayer() {
 		pause();
+		frameTimedOut = false;
 		layerType = layerType === 'precipitation' ? 'standard' : 'precipitation';
 		if (layerType === 'precipitation' && !overlayError && Date.now() - lastRequest >= 60_000) {
-			void loadFrames();
+			void loadPrecipitationForCity(location.current);
 			return;
 		}
 		updateOverlay();
@@ -164,14 +329,41 @@
 		});
 	}
 
-	async function loadFrames() {
-		if (!ready || destroyed || (lastRequest && loadingFrames)) return;
+	async function loadPrecipitationForCity(city: typeof location.current) {
+		if (!ready || destroyed) return;
+		const token = ++cityToken;
+		loadingFrames = true;
+		overlayError = false;
+		frameTimedOut = false;
+		try {
+			const covered = await hasRadarCoverage(city);
+			if (destroyed || token !== cityToken) return;
+			const nextForecast = !covered;
+			if (nextForecast !== forecast) {
+				forecast = nextForecast;
+				frames = [];
+				activeFrameIndex = 0;
+				displayedFrameIndex = 0;
+				loadedTileUrl = '';
+				pendingTileUrl = '';
+				if (mapInstance && nextForecast) {
+					mapInstance.setZoom(cityZoom);
+				}
+			}
+			await loadFrames(token);
+		} catch {
+			if (!destroyed && token === cityToken) failOverlay();
+		}
+	}
+
+	async function loadFrames(token: number = cityToken) {
+		if (!ready || destroyed) return;
 		lastRequest = Date.now();
 		loadingFrames = true;
 		overlayError = false;
 		try {
 			const next = forecast ? forecastFrames(lastRequest) : (await fetchRainViewerData()).frames;
-			if (destroyed) return;
+			if (destroyed || token !== cityToken) return;
 			if (!next.length) {
 				frames = [];
 				failOverlay();
@@ -181,16 +373,53 @@
 			const followLatest = !forecast && activeFrameIndex === frames.findLastIndex(f => f.isPast);
 			const previous = next.findIndex(f => f.time === selected);
 			const initial = forecast ? 0 : next.findLastIndex(f => f.isPast);
-			frames = next;
-			activeFrameIndex = !followLatest && previous >= 0
+			const nextIndex = !followLatest && previous >= 0
 				? previous : (initial >= 0 ? initial : next.length - 1);
-			updateOverlay();
+			frames = next;
+			activeFrameIndex = nextIndex;
+			if (displayedFrameIndex >= next.length) displayedFrameIndex = nextIndex;
+			if (!loadedTileUrl) displayedFrameIndex = nextIndex;
+			if (layerType === 'precipitation') {
+				requestFrame(nextIndex);
+			}
 		} catch {
-			if (!destroyed) failOverlay();
+			if (!destroyed && token === cityToken) failOverlay();
 		} finally {
-			loadingFrames = false;
+			if (!destroyed && token === cityToken) loadingFrames = false;
 		}
 	}
+
+	function switchCity(city: typeof location.current) {
+		pause();
+		clearFrameTimer();
+		pendingTileUrl = '';
+		loadedTileUrl = '';
+		frameLoading = false;
+		frameTimedOut = false;
+		overlayError = false;
+		frames = [];
+		activeFrameIndex = 0;
+		displayedFrameIndex = 0;
+		lastCityId = city.id;
+		if (markerInstance) {
+			markerInstance.setLngLat([city.longitude, city.latitude]);
+		}
+		if (mapInstance) {
+			mapInstance.flyTo({
+				center: [city.longitude, city.latitude],
+				zoom: cityZoom,
+				duration: 400
+			});
+		}
+		void loadPrecipitationForCity(city);
+	}
+
+	$effect(() => {
+		const city = location.current;
+		if (ready && city && lastCityId && city.id !== lastCityId) {
+			switchCity(city);
+		}
+	});
 
 	onMount(() => {
 		function tick() {
@@ -213,38 +442,80 @@
 
 	async function initMap() {
 		isMapLoading = true;
+		initError = false;
 		overlayError = false;
+		baseError = false;
 		if (!mapContainer) return;
 
 		try {
-			const [maplibregl, covered] = await Promise.all([
-				import('maplibre-gl'), hasRadarCoverage(location.current)
-			]);
-			forecast = !covered;
+			const maplibregl = await import('maplibre-gl');
 			// User navigated away while the chunk was loading — do not mount on a detached container
 			if (destroyed) return;
 
+			maplibregl.setWorkerUrl(maplibreWorkerUrl);
+
 			const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 			const initialStyle = createBasemapStyle(isDark ? 'dark' : 'light');
+			const city = location.current;
+			lastCityId = city.id;
 
 			const map = new maplibregl.Map({
 				container: mapContainer,
 				style: initialStyle as any,
-				center: [location.current.longitude, location.current.latitude],
+				center: [city.longitude, city.latitude],
 				zoom: cityZoom,
 				minZoom: 3,
 				maxZoom: 16,
 				attributionControl: false
 			});
 
-			map.on('sourcedataloading', (event) => {
-				if (event.sourceId === RADAR_SOURCE_ID) loadingTiles = true;
+			startBasemapTimer();
+			styleReady = false;
+
+			map.once('style.load', () => {
+				if (destroyed) return;
+				styleReady = true;
+				if (frames.length > 0 && !overlayError && layerType === 'precipitation') {
+					updateOverlay();
+				}
 			});
-			map.on('idle', () => { loadingTiles = false; });
+
+			map.on('sourcedataloading', (event) => {
+				if (destroyed) return;
+				if (event.sourceId === RADAR_SOURCE_ID && pendingTileUrl) {
+					frameLoading = true;
+				}
+			});
+			map.on('sourcedata', (event) => {
+				if (destroyed) return;
+				if (event.sourceId === 'basemap' && event.isSourceLoaded) {
+					clearBasemapTimer();
+					baseLoading = false;
+					baseError = false;
+				}
+				if (
+					event.sourceId === RADAR_SOURCE_ID &&
+					event.isSourceLoaded &&
+					pendingTileUrl
+				) {
+					finishPendingFrame();
+				}
+			});
+			map.on('idle', () => {
+				if (destroyed) return;
+				if (baseLoading) {
+					clearBasemapTimer();
+					baseLoading = false;
+				}
+				if (pendingTileUrl) {
+					finishPendingFrame();
+				}
+			});
 			map.on('error', (event) => {
 				if (destroyed || !('sourceId' in event)) return;
 				if (event.sourceId === 'basemap') {
-					pause();
+					clearBasemapTimer();
+					baseLoading = false;
 					baseError = true;
 				} else if (event.sourceId === RADAR_SOURCE_ID && layerType === 'precipitation') {
 					failOverlay();
@@ -264,28 +535,33 @@
 			markerEl.appendChild(markerInner);
 
 			const pinMarker = new maplibregl.Marker({ element: markerEl })
-				.setLngLat([location.current.longitude, location.current.latitude])
+				.setLngLat([city.longitude, city.latitude])
 				.addTo(map);
 
 			markerInstance = pinMarker;
 			mapInstance = map;
+			ready = true;
+			isMapLoading = false;
 
-			map.once('load', async () => {
-				if (destroyed) return;
-				ready = true;
-				isMapLoading = false;
-				await loadFrames();
-			});
+			// Load precipitation metadata & coverage independently from basemap tiles.
+			void loadPrecipitationForCity(city);
 		} catch (err) {
 			console.error('Failed to initialize MapLibre map:', err);
+			clearBasemapTimer();
+			baseLoading = false;
 			isMapLoading = false;
+			initError = true;
 			overlayError = true;
 		}
 	}
 
 	onDestroy(() => {
 		destroyed = true;
+		cityToken++;
 		pause();
+		clearPlayTimer();
+		clearFrameTimer();
+		clearBasemapTimer();
 		if (markerInstance) {
 			markerInstance.remove();
 			markerInstance = null;
@@ -300,8 +576,8 @@
 <div class="map-view">
 	<h1 class="map-title">
 		{layerType === 'precipitation' ? layerName : t('map.standard', lang)}
-		{#if loadingTiles && !overlayError && !baseError && layerType === 'precipitation'}
-			<span class="spinner" role="status" aria-label={t('map.loadingMap', lang)}></span>
+		{#if (baseLoading && !baseError) || (frameLoading && !overlayError && !frameTimedOut && layerType === 'precipitation')}
+			<span class="spinner" role="status" aria-label={t(frameLoading ? 'map.loadingFrame' : 'map.loadingMap', lang)}></span>
 		{/if}
 	</h1>
 
@@ -413,11 +689,32 @@
 		</div>
 	</div>
 
+	<!-- Basemap Error Banner (non-blocking, independent of radar) -->
+	{#if baseError && !initError}
+		<div class="basemap-error-banner" role="alert">
+			<span>{t('map.basemapUnavailable', lang)}</span>
+			<button class="retry-btn" type="button" onclick={retryBasemap}>
+				{t('home.retry', lang)}
+			</button>
+		</div>
+	{/if}
+
 	<!-- Bottom Radar Timeline Player -->
-	<div class="map-player-card" hidden={isMapLoading || (ready && !baseError && layerType === 'standard')}>
-		{#if baseError || overlayError}
+	<div class="map-player-card" hidden={isMapLoading || (!initError && layerType === 'standard')}>
+		{#if initError || overlayError || frameTimedOut}
 			<div class="player-error" role="alert">
-				<span>{t(!ready || baseError ? 'map.unavailable' : forecast ? 'map.forecastUnavailable' : 'map.radarUnavailable', lang)}</span>
+				<span>
+					{t(
+						initError
+							? 'map.unavailable'
+							: frameTimedOut
+								? 'map.frameTimeout'
+								: forecast
+									? 'map.forecastUnavailable'
+									: 'map.radarUnavailable',
+						lang
+					)}
+				</span>
 				<button class="retry-btn" type="button" onclick={retry}>
 					{t('home.retry', lang)}
 				</button>
@@ -428,7 +725,7 @@
 					<button
 						class="play-btn"
 						type="button"
-						aria-label={isPlaying ? t('map.pause', lang) : t('map.play', lang)}
+						aria-label={isPlaying ? t(frameLoading ? 'map.stop' : 'map.pause', lang) : t('map.play', lang)}
 						onclick={togglePlay}
 						disabled={frames.length === 0}
 					>
@@ -500,9 +797,16 @@
 				<div class="player-status">
 					<span class="status-badge">
 						{#if !forecast}<span class="status-dot"></span>{/if}
-						<span class="status-label">{activeLabel || (loadingFrames ? t('map.loadingMap', lang) : '...')}</span>
+						<span class="status-time">{displayedTime.time || (loadingFrames ? t('map.loadingMap', lang) : '...')}</span>
+						{#if displayedTime.age && !isFrameTransition}
+							<span class="status-age">{displayedTime.age}</span>
+						{/if}
 					</span>
-					{#if forecast}<small>{t('map.grid', lang)}</small>{/if}
+					{#if frameLoading}
+						<small class="status-loading" role="status">{loadingStatusLabel}</small>
+					{:else if forecast}
+						<small>{t('map.grid', lang)}</small>
+					{/if}
 				</div>
 			</div>
 
@@ -514,7 +818,7 @@
 					min="0"
 					max={Math.max(0, frames.length - 1)}
 					value={activeFrameIndex}
-					aria-valuetext={activeLabel}
+					aria-valuetext={frameLoading ? loadingStatusLabel : displayedTime.full}
 					aria-label={t('map.timeline', lang)}
 					disabled={frames.length === 0}
 					oninput={(e) => selectFrame(Number((e.currentTarget as HTMLInputElement).value))}
@@ -523,8 +827,13 @@
 				{#if frames.length > 0}
 					<div class="slider-ticks" aria-hidden="true">
 						{#each frames as f, i}
-							<span class="slider-tick" class:active={i === activeFrameIndex} class:nowcast={f.isNowcast}></span>
+							<span class="slider-tick" class:active={i === displayedFrameIndex} class:target={frameLoading && i === activeFrameIndex && i !== displayedFrameIndex} class:nowcast={f.isNowcast}></span>
 						{/each}
+					</div>
+					<div class="slider-labels" aria-hidden="true">
+						<span>{timelineEdgeLabels.start}</span>
+						{#if timelineEdgeLabels.mid}<span>{timelineEdgeLabels.mid}</span>{/if}
+						<span>{timelineEdgeLabels.end}</span>
 					</div>
 				{/if}
 			</div>
@@ -801,21 +1110,61 @@
 
 	.status-badge {
 		display: inline-flex;
-		align-items: center;
+		align-items: baseline;
 		gap: 6px;
-		padding: 2px 8px;
+		padding: 3px 10px;
 		background: rgba(59, 130, 246, 0.12);
 		color: var(--accent-strong);
 		border-radius: 12px;
 		font-size: 13px;
 		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.status-time {
+		font-size: 15px;
+		font-weight: 700;
+		line-height: 1.2;
+	}
+
+	.status-age {
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--text-secondary);
+	}
+
+	.status-loading {
+		color: var(--accent-strong);
+		font-weight: 500;
 	}
 
 	.status-dot {
+		align-self: center;
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
 		background: var(--accent);
+	}
+
+	.basemap-error-banner {
+		position: absolute;
+		top: 64px;
+		left: var(--space-3);
+		right: 68px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding: 6px 10px;
+		border-radius: var(--radius-control);
+		background: var(--nav-bg);
+		color: var(--text-secondary);
+		font-size: 12px;
+		box-shadow: var(--floating-shadow);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
+		z-index: 9;
+		max-width: 340px;
 	}
 
 	.player-slider-wrap {
@@ -887,8 +1236,22 @@
 		transform: scale(1.3);
 	}
 
+	.slider-tick.target {
+		background: var(--accent);
+		opacity: 0.65;
+	}
+
 	.slider-tick.nowcast {
 		background: #10b981;
+	}
+
+	.slider-labels {
+		display: flex;
+		justify-content: space-between;
+		margin: 0 2px;
+		font-size: 11px;
+		color: var(--text-secondary);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.scale {

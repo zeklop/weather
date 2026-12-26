@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
 	fetchRainViewerData,
 	getRadarTileUrl,
+	formatFrameClock,
 	formatRadarFrameLabel,
+	formatRadarFrameTime,
 	isRadarSupported,
 	type RainViewerApiResponse
 } from '../rainviewer';
@@ -45,6 +47,63 @@ describe('rainviewer map layer utilities', () => {
 			const nowSec = 1787248200;
 			expect(formatRadarFrameLabel(nowSec, nowSec * 1000, 'ru')).toBe('Сейчас');
 			expect(formatRadarFrameLabel(nowSec, nowSec * 1000, 'en')).toBe('Now');
+		});
+	});
+
+	describe('formatRadarFrameTime', () => {
+		it('shows city local time prominently and age secondarily without false Now for old frames', () => {
+			const nowMs = Date.parse('2026-12-26T11:22:00Z'); // 12:22 in Europe/Amsterdam (CET, UTC+1)
+			const twoHoursAgo = Math.floor((nowMs - 122 * 60_000) / 1000); // 10:20 local
+
+			const ru = formatRadarFrameTime(twoHoursAgo, 'Europe/Amsterdam', nowMs, 'ru');
+			expect(ru.time).toBe('10:20');
+			expect(ru.age).toBe('2 ч 2 мин назад');
+			expect(ru.age).not.toBe('Сейчас');
+			expect(ru.full).toBe('10:20 · 2 ч 2 мин назад');
+
+			const en = formatRadarFrameTime(twoHoursAgo, 'Europe/Amsterdam', nowMs, 'en');
+			expect(en.time).toBe('10:20');
+			expect(en.age).toBe('2h 2m ago');
+			expect(en.age).not.toBe('Now');
+			expect(en.full).toBe('10:20 · 2h 2m ago');
+		});
+
+		it('handles exact hours, minutes, now, and future nowcast in RU and EN', () => {
+			const nowMs = Date.parse('2026-12-26T12:00:00Z');
+			expect(formatRadarFrameTime(nowMs / 1000, 'UTC', nowMs, 'ru').age).toBe('Сейчас');
+			expect(formatRadarFrameTime(nowMs / 1000, 'UTC', nowMs, 'en').age).toBe('Now');
+			expect(formatRadarFrameTime((nowMs - 120 * 60_000) / 1000, 'UTC', nowMs, 'ru').age).toBe('2 ч назад');
+			expect(formatRadarFrameTime((nowMs - 120 * 60_000) / 1000, 'UTC', nowMs, 'en').age).toBe('2h ago');
+			expect(formatRadarFrameTime((nowMs - 20 * 60_000) / 1000, 'UTC', nowMs, 'ru').age).toBe('20 мин назад');
+			expect(formatRadarFrameTime((nowMs + 30 * 60_000) / 1000, 'UTC', nowMs, 'en').age).toBe('in 30m');
+			expect(formatRadarFrameTime((nowMs + 30 * 60_000) / 1000, 'UTC', nowMs, 'ru').age).toBe('через 30 мин');
+		});
+
+		it('handles midnight crossing and different city timezones', () => {
+			const nowMs = Date.parse('2026-12-26T00:30:00Z'); // 00:30 UTC, 09:30 Tokyo, 19:30 Dec 25 New York
+			const oneHourAgo = Math.floor((nowMs - 60 * 60_000) / 1000);
+
+			const utcRu = formatRadarFrameTime(oneHourAgo, 'UTC', nowMs, 'ru');
+			expect(utcRu.time).toBe('вчера, 23:30');
+			expect(utcRu.age).toBe('1 ч назад');
+
+			const utcEn = formatRadarFrameTime(oneHourAgo, 'UTC', nowMs, 'en');
+			expect(utcEn.time).toBe('Yesterday, 23:30');
+			expect(utcEn.age).toBe('1h ago');
+
+			const tokyo = formatRadarFrameTime(oneHourAgo, 'Asia/Tokyo', nowMs, 'en');
+			expect(tokyo.time).toBe('08:30');
+			expect(tokyo.age).toBe('1h ago');
+
+			const ny = formatRadarFrameTime(oneHourAgo, 'America/New_York', nowMs, 'en');
+			expect(ny.time).toBe('18:30');
+		});
+
+		it('formats HH:MM clocks safely even with invalid timezone fallback', () => {
+			const ts = Date.parse('2026-12-26T15:05:00Z') / 1000;
+			expect(formatFrameClock(ts, 'Europe/Amsterdam')).toBe('16:05');
+			expect(formatFrameClock(ts, 'Asia/Kolkata')).toBe('20:35');
+			expect(formatFrameClock(ts, 'Invalid/Zone')).toMatch(/^\d{2}:\d{2}$/);
 		});
 	});
 
