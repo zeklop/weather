@@ -600,14 +600,7 @@
 			</div>
 			<div class="row">
 				<span class="row-label">{t('settings.weatherIcons', lang)}</span>
-				<a
-					class="row-link"
-					href="https://github.com/basmilius/meteocons"
-					target="_blank"
-					rel="noopener noreferrer"
-				>
-					Meteocons
-				</a>
+				<span class="row-value">Gradus</span>
 			</div>
 			<div class="row">
 				<span class="row-label">{t('settings.version', lang)}</span>

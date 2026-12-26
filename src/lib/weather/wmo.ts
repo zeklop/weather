@@ -14,9 +14,8 @@ export type WeatherVisual = {
 
 type Visual = Omit<WeatherVisual, 'code' | 'label' | 'shortLabel'>;
 
-// Icons are @meteocons/svg fill-style names (verified against package v0.1.0).
-// Fill set has no day/night variants for precip icons (drizzle/rain/snow/sleet) —
-// same icon is used for both, which matches the set.
+// Gradus SVGs in static/icons/weather retain the original Meteocons filenames.
+// Drizzle, rain, snow and sleet share the same icon by day and night.
 const VISUALS: Record<number, Visual> = {
 	0: {
 		labelRu: 'Ясно',

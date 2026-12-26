@@ -17,7 +17,7 @@ This project incorporates open-source libraries, weather data APIs, and visual a
 
 - **Author:** Bas Milius (https://github.com/basmilius, https://meteocons.com/)
 - **Source Repository:** https://github.com/basmilius/meteocons
-- **Used Assets:** Weather SVG icons in `static/icons/weather/`
+- **Previous use:** Weather SVGs, since replaced by the Gradus icon set.
 - **License:** MIT License
 
 ```text

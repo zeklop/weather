@@ -14,7 +14,7 @@
 
 **[Try it live → https://gradus.website](https://gradus.website/)**
 
-Gradus shows the weather now, an hourly forecast and a 10-day outlook. Saved forecasts stay available offline. The app uses SvelteKit 2, Svelte 5, Open-Meteo and Meteocons.
+Gradus shows the weather now, an hourly forecast and a 10-day outlook. Saved forecasts stay available offline. The app uses SvelteKit 2, Svelte 5 and Open-Meteo.
 
 | Home | Forecast | Favorites | Settings |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ You can install Gradus on your phone or desktop. The frontend runs on any static
 - **Platform-Specific PWA Prompts & Onboarding:** Native 1-click install banner on Android (`beforeinstallprompt`), top banner with animated step-by-step instructions for iOS Safari, and smart push alert onboarding banner on first standalone launch.
 - **Radar map** — Gradus loads MapLibre when you open `/map/`. The map and radar imagery require a connection. Map links are hidden for cities in Russia and Belarus.
 - **Offline Mode & Caching:** Two-layer cache (in-memory `Map` + versioned `localStorage` with LRU eviction, 8-city cap, and 1 MB budget), SWR strategy (fresh < 15 min, stale < 6 hours, offline fallback with timestamp).
-- **Vector Icons:** High-quality SVG Meteocons with dynamic day/night switching based on wall-time solar calculations (sunrise/sunset).
+- **Weather icons** use bold shapes to make rain, snow and thunderstorms easy to tell apart on small screens. Day and night variants switch at local sunrise and sunset.
 
 ---
 
@@ -61,7 +61,7 @@ You can install Gradus on your phone or desktop. The frontend runs on any static
 - **Weather Data, Geocoding & Air Quality:** [Open-Meteo API](https://open-meteo.com/) (no API keys required)
 - **Radar Data:** [RainViewer](https://www.rainviewer.com/) public radar API (the provider unilaterally blocked radar aggregation and maps for Russia and Belarus; the app automatically suppresses map links for unsupported regions)
 - **Maps:** [MapLibre GL JS](https://maplibre.org/) with OpenStreetMap / CARTO basemap tiles
-- **Weather Icons:** [Meteocons](https://meteocons.com/) (SVG, MIT License)
+- **Weather icons:** [Gradus SVGs](static/icons/weather/)
 - **App Icons:** Original vector SVG + automated PNG generation via `sharp`
 
 ---
@@ -197,7 +197,7 @@ Then build the frontend with `PUBLIC_PUSH_WORKER_URL` and `PUBLIC_VAPID_KEY` env
 ## Attribution & Licenses
 
 - **Weather data, geocoding & air quality:** [Open-Meteo](https://open-meteo.com/) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- **Weather icons:** [Meteocons](https://github.com/basmilius/meteocons) by Bas Milius — MIT License.
+- **Previous weather icon set:** [Meteocons](https://github.com/basmilius/meteocons) by Bas Milius — MIT License.
 - **Interactive maps:** [MapLibre GL JS](https://maplibre.org/) — BSD 3-Clause; basemap tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and [CARTO](https://carto.com/).
 - **Radar precipitation data:** [RainViewer](https://www.rainviewer.com/) (unilaterally blocked Doppler radar feeds and precipitation maps for Russia and Belarus).
 - **Reverse geocoding (GPS → city name):** [BigDataCloud](https://www.bigdatacloud.com/) free client-side API.
