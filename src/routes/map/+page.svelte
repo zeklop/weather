@@ -7,6 +7,7 @@
 	import { createBasemapStyle, updateRadarLayer, RADAR_LAYER_ID, RADAR_SOURCE_ID, OSM_TILES } from '$lib/map/weatherLayer';
 	import { fetchRainViewerData, formatFrameClock, formatRadarFrameTime } from '$lib/map/rainviewer';
 	import { forecastFrames, forecastInterval, hasRadarCoverage, type PrecipitationFrame } from '$lib/map/precipitation';
+	import { nextPlayFrameIndex, shouldConfirmFrameLoad } from '$lib/map/frameState';
 	import maplibreWorkerUrl from '$lib/map/maplibreWorker?worker&url';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 
@@ -59,7 +60,9 @@
 	let ready = $state(false);
 	let styleReady = false;
 	let loadedTileUrl = '';
+	let appliedTileUrl = '';
 	let pendingTileUrl = '';
+	let pendingContentSeen = false;
 
 	function formatFrame(frame: PrecipitationFrame | null) {
 		if (!frame) return { time: '', age: '', full: '' };
@@ -147,10 +150,72 @@
 		}, FRAME_STEP_MS);
 	}
 
+	function isPendingSourceLoaded(): boolean {
+		if (!mapInstance) return false;
+		const src = mapInstance.getSource?.(RADAR_SOURCE_ID);
+		return shouldConfirmFrameLoad({
+			styleReady,
+			pendingTileUrl,
+			appliedTileUrl,
+			sourceTileUrl: src?.tiles?.[0],
+			contentSeen: pendingContentSeen,
+			isSourceLoaded: Boolean(mapInstance.isSourceLoaded?.(RADAR_SOURCE_ID)),
+			tilesLoaded: Boolean(mapInstance.areTilesLoaded?.())
+		});
+	}
+
+	function hideOverlayLayer() {
+		if (mapInstance?.getLayer?.(RADAR_LAYER_ID)) {
+			mapInstance.setLayoutProperty(RADAR_LAYER_ID, 'visibility', 'none');
+		}
+	}
+
+	function revertToDisplayedFrame(resetIndex: boolean) {
+		clearFrameTimer();
+		pendingTileUrl = '';
+		pendingContentSeen = false;
+		frameLoading = false;
+		if (resetIndex) {
+			activeFrameIndex = displayedFrameIndex;
+		}
+		if (!mapInstance || !styleReady) {
+			appliedTileUrl = '';
+			return;
+		}
+		if (loadedTileUrl && frames[displayedFrameIndex]) {
+			try {
+				// Recreate the source on cancel/timeout so any late in-flight tile fetch
+				// from the cancelled frame cannot overwrite the reverted frame's texture.
+				if (mapInstance.getLayer?.(RADAR_LAYER_ID)) {
+					mapInstance.removeLayer(RADAR_LAYER_ID);
+				}
+				if (mapInstance.getSource?.(RADAR_SOURCE_ID)) {
+					mapInstance.removeSource(RADAR_SOURCE_ID);
+				}
+				updateRadarLayer(
+					mapInstance,
+					loadedTileUrl,
+					0.75,
+					layerType === 'precipitation',
+					forecast
+				);
+				appliedTileUrl = loadedTileUrl;
+			} catch {
+				hideOverlayLayer();
+				appliedTileUrl = '';
+			}
+		} else {
+			hideOverlayLayer();
+			appliedTileUrl = '';
+		}
+	}
+
 	function finishPendingFrame() {
+		if (!isPendingSourceLoaded()) return;
 		clearFrameTimer();
 		const finishedUrl = pendingTileUrl;
 		pendingTileUrl = '';
+		pendingContentSeen = false;
 		frameLoading = false;
 		frameTimedOut = false;
 		if (finishedUrl) {
@@ -167,10 +232,12 @@
 		const frame = frames[activeFrameIndex]!;
 		if (overlayError) return false;
 		if (!styleReady && !mapInstance.isStyleLoaded?.()) {
-			return true;
+			return false;
 		}
 		try {
 			updateRadarLayer(mapInstance, frame.tileUrl, 0.75, layerType === 'precipitation', forecast);
+			appliedTileUrl = frame.tileUrl;
+			pendingContentSeen = false;
 			return true;
 		} catch {
 			failOverlay();
@@ -189,7 +256,7 @@
 		const frame = frames[clamped]!;
 		if (layerType !== 'precipitation' || overlayError || !mapInstance) return;
 
-		if (frame.tileUrl === loadedTileUrl && !pendingTileUrl) {
+		if (frame.tileUrl === loadedTileUrl && !pendingTileUrl && appliedTileUrl === loadedTileUrl) {
 			frameLoading = false;
 			displayedFrameIndex = clamped;
 			if (isPlaying) scheduleNextPlayTick();
@@ -197,28 +264,34 @@
 		}
 
 		pendingTileUrl = frame.tileUrl;
+		pendingContentSeen = false;
 		frameLoading = true;
-		if (!updateOverlay()) return;
+		const applied = updateOverlay();
+		if (!applied) {
+			// If overlay failed permanently (overlayError set), stop here.
+			// If style is still loading, style.load will apply pendingTileUrl once ready.
+			if (overlayError) return;
+		}
 
 		frameTimer = setTimeout(() => {
 			if (destroyed || !frameLoading) return;
-			pause();
-			frameLoading = false;
+			isPlaying = false;
+			clearPlayTimer();
 			frameTimedOut = true;
-			pendingTileUrl = '';
+			revertToDisplayedFrame(false);
 		}, FRAME_TIMEOUT_MS);
 	}
 
 	function failOverlay() {
-		pause();
+		isPlaying = false;
+		clearPlayTimer();
 		clearFrameTimer();
 		pendingTileUrl = '';
+		appliedTileUrl = '';
 		frameLoading = false;
 		frameTimedOut = false;
 		overlayError = true;
-		if (mapInstance?.getLayer(RADAR_LAYER_ID)) {
-			mapInstance.setLayoutProperty(RADAR_LAYER_ID, 'visibility', 'none');
-		}
+		hideOverlayLayer();
 	}
 
 	function retryBasemap() {
@@ -240,17 +313,14 @@
 		} else if (frameTimedOut && activeFrame) {
 			frameTimedOut = false;
 			pendingTileUrl = '';
-			const src = mapInstance?.getSource(RADAR_SOURCE_ID);
-			if (src?.setTiles) {
-				src.setTiles([activeFrame.tileUrl]);
-			}
+			appliedTileUrl = '';
 			requestFrame(activeFrameIndex);
 		} else if (activeFrame && mapInstance?.getSource(RADAR_SOURCE_ID)) {
 			overlayError = false;
 			frameTimedOut = false;
 			loadedTileUrl = '';
+			appliedTileUrl = '';
 			pendingTileUrl = '';
-			mapInstance.getSource(RADAR_SOURCE_ID).setTiles([activeFrame.tileUrl]);
 			requestFrame(activeFrameIndex);
 		} else {
 			void loadPrecipitationForCity(location.current);
@@ -267,20 +337,23 @@
 
 	function play() {
 		if (frames.length <= 1 || overlayError || layerType !== 'precipitation') return;
+		const wasTimedOut = frameTimedOut;
 		isPlaying = true;
 		frameTimedOut = false;
 		if (frameLoading) return;
-		const nextIndex = activeFrameIndex === frames.length - 1 ? 0 : activeFrameIndex + 1;
+		const nextIndex = nextPlayFrameIndex({
+			frameCount: frames.length,
+			activeFrameIndex,
+			frameTimedOut: wasTimedOut
+		});
 		requestFrame(nextIndex);
 	}
 
 	function pause() {
 		isPlaying = false;
 		clearPlayTimer();
-		if (frameLoading) {
-			clearFrameTimer();
-			frameLoading = false;
-			pendingTileUrl = '';
+		if (frameLoading || pendingTileUrl) {
+			revertToDisplayedFrame(true);
 		}
 	}
 
@@ -341,10 +414,12 @@
 			const nextForecast = !covered;
 			if (nextForecast !== forecast) {
 				forecast = nextForecast;
+				hideOverlayLayer();
 				frames = [];
 				activeFrameIndex = 0;
 				displayedFrameIndex = 0;
 				loadedTileUrl = '';
+				appliedTileUrl = '';
 				pendingTileUrl = '';
 				if (mapInstance && nextForecast) {
 					mapInstance.setZoom(cityZoom);
@@ -390,9 +465,12 @@
 	}
 
 	function switchCity(city: typeof location.current) {
-		pause();
+		isPlaying = false;
+		clearPlayTimer();
 		clearFrameTimer();
+		hideOverlayLayer();
 		pendingTileUrl = '';
+		appliedTileUrl = '';
 		loadedTileUrl = '';
 		frameLoading = false;
 		frameTimedOut = false;
@@ -495,10 +573,14 @@
 				}
 				if (
 					event.sourceId === RADAR_SOURCE_ID &&
-					event.isSourceLoaded &&
-					pendingTileUrl
+					pendingTileUrl &&
+					appliedTileUrl === pendingTileUrl
 				) {
-					finishPendingFrame();
+					if (event.sourceDataType === 'content') {
+						pendingContentSeen = true;
+					} else if (event.tile && pendingContentSeen) {
+						finishPendingFrame();
+					}
 				}
 			});
 			map.on('idle', () => {
