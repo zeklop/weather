@@ -1,12 +1,17 @@
 import type { MarineData } from '$lib/types';
+import { FRESH_MS } from '$lib/cache/limits';
 
 const MARINE_API_URL = 'https://marine-api.open-meteo.com/v1/marine';
 const TIMEOUT_MS = 4000;
 const NEGATIVE_CACHE_KEY = 'weather:marine:negative';
 const NEGATIVE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const MARINE_CACHE_MAX = 16;
 
 // In-memory set of negative coords for fast checking
 const memoryNegativeCache = new Map<string, number>();
+// In-memory positive cache & in-flight deduplication across warm tab switches
+const marineCache = new Map<string, { data: MarineData; fetchedAt: number }>();
+const inFlightMarine = new Map<string, Promise<MarineData | null>>();
 
 function coordKey(lat: number, lon: number): string {
 	return `${lat.toFixed(2)},${lon.toFixed(2)}`;
@@ -131,6 +136,7 @@ export async function getMarineData(
 			return null;
 		}
 
+		setCachedMarineData(latitude, longitude, data);
 		return data;
 	} catch {
 		return null;
@@ -138,4 +144,64 @@ export async function getMarineData(
 		clearTimeout(timer);
 		externalSignal?.removeEventListener('abort', onExternalAbort);
 	}
+}
+
+export function getCachedMarineData(
+	latitude: number,
+	longitude: number,
+	now = Date.now()
+): MarineData | null {
+	if (typeof window === 'undefined') return null;
+	const key = coordKey(latitude, longitude);
+	const entry = marineCache.get(key);
+	if (!entry) return null;
+	if (now - entry.fetchedAt > FRESH_MS) {
+		marineCache.delete(key);
+		return null;
+	}
+	marineCache.delete(key);
+	marineCache.set(key, entry);
+	return entry.data;
+}
+
+function setCachedMarineData(latitude: number, longitude: number, data: MarineData, now = Date.now()): void {
+	if (typeof window === 'undefined') return;
+	const key = coordKey(latitude, longitude);
+	marineCache.delete(key);
+	marineCache.set(key, { data, fetchedAt: now });
+	while (marineCache.size > MARINE_CACHE_MAX) {
+		const oldest = marineCache.keys().next().value;
+		if (oldest === undefined) break;
+		marineCache.delete(oldest);
+	}
+}
+
+export function clearMarineCache(): void {
+	marineCache.clear();
+	inFlightMarine.clear();
+	memoryNegativeCache.clear();
+}
+
+/**
+ * Shared browser marine loader: reuses fresh positive cache, honors negative
+ * cache, and deduplicates in-flight requests across tab switches.
+ */
+export function loadMarineDataShared(latitude: number, longitude: number): Promise<MarineData | null> {
+	const cached = getCachedMarineData(latitude, longitude);
+	if (cached) return Promise.resolve(cached);
+	if (isNegativelyCached(latitude, longitude)) return Promise.resolve(null);
+	if (typeof window === 'undefined') {
+		return getMarineData(latitude, longitude);
+	}
+	const key = coordKey(latitude, longitude);
+	const existing = inFlightMarine.get(key);
+	if (existing) return existing;
+
+	const promise = getMarineData(latitude, longitude).finally(() => {
+		if (inFlightMarine.get(key) === promise) {
+			inFlightMarine.delete(key);
+		}
+	});
+	inFlightMarine.set(key, promise);
+	return promise;
 }

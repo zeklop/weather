@@ -6,6 +6,7 @@ import {
 	getDetailedAirQuality,
 	getDetailedAirQualityResult,
 	hasAnyAirQualityData,
+	loadAirQualityShared,
 	normalizeAirQuality,
 	normalizeDetailedAirQuality
 } from '../airQuality';
@@ -181,6 +182,43 @@ describe('airQuality API client', () => {
 			);
 			await getDetailedAirQualityResult(52.3676, 4.9041);
 			expect(getCachedAirQuality(52.3676, 4.9041)).toBeNull();
+		});
+
+		it('deduplicates in-flight AQI requests and reuses fresh cache across calls', async () => {
+			clearAirQualityCache();
+			vi.stubGlobal('window', {});
+
+			let resolveFetch!: (res: Response) => void;
+			const pending = new Promise<Response>((resolve) => {
+				resolveFetch = resolve;
+			});
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockReturnValueOnce(pending);
+
+			const p1 = loadAirQualityShared(52.3676, 4.9041);
+			const p2 = loadAirQualityShared(52.3676, 4.9041);
+			expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+			resolveFetch(new Response(JSON.stringify({ current: { european_aqi: 19 } }), { status: 200 }));
+			const [r1, r2] = await Promise.all([p1, p2]);
+			expect(r1).toEqual(r2);
+			expect(r1.status).toBe('loaded');
+			expect(r1.data?.aqi).toBe(19);
+
+			// Subsequent call within FRESH_MS must reuse cache without fetching
+			const r3 = await loadAirQualityShared(52.3676, 4.9041);
+			expect(r3.status).toBe('loaded');
+			expect(r3.data?.aqi).toBe(19);
+			expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+			// Different city must still fetch separately
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+				new Response(JSON.stringify({ current: { european_aqi: 44 } }), { status: 200 })
+			);
+			const msk = await loadAirQualityShared(55.7558, 37.6173);
+			expect(msk.data?.aqi).toBe(44);
+			expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+
+			clearAirQualityCache();
 		});
 	});
 });

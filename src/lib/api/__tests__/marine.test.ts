@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getMarineData, normalizeMarine } from '../marine';
+import {
+	clearMarineCache,
+	getCachedMarineData,
+	getMarineData,
+	loadMarineDataShared,
+	normalizeMarine
+} from '../marine';
 
 describe('marine API client', () => {
 	beforeEach(() => {
@@ -75,6 +81,38 @@ describe('marine API client', () => {
 
 			const result = await getMarineData(30.0, 30.0);
 			expect(result).toBeNull();
+		});
+
+		it('deduplicates in-flight marine requests and reuses fresh positive cache', async () => {
+			clearMarineCache();
+			vi.stubGlobal('window', {});
+
+			let resolveFetch!: (res: Response) => void;
+			const pending = new Promise<Response>((resolve) => {
+				resolveFetch = resolve;
+			});
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockReturnValueOnce(pending);
+
+			const p1 = loadMarineDataShared(52.3676, 4.9041);
+			const p2 = loadMarineDataShared(52.3676, 4.9041);
+			expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+			resolveFetch(
+				new Response(
+					JSON.stringify({ current: { sea_surface_temperature: 9.2, wave_height: 0.7 } }),
+					{ status: 200 }
+				)
+			);
+			const [r1, r2] = await Promise.all([p1, p2]);
+			expect(r1).toEqual({ seaTemperature: 9.2, waveHeight: 0.7 });
+			expect(r2).toEqual(r1);
+
+			const r3 = await loadMarineDataShared(52.3676, 4.9041);
+			expect(r3).toEqual(r1);
+			expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+			expect(getCachedMarineData(52.3676, 4.9041)).toEqual(r1);
+
+			clearMarineCache();
 		});
 	});
 });

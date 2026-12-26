@@ -4,7 +4,7 @@
 	import { getAlertsStoreContext, getForecastStore } from '$lib/stores/context';
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { getLocationStore } from '$lib/stores/location.svelte';
-	import { getCachedAirQuality, getDetailedAirQualityResult } from '$lib/api/airQuality';
+	import { getCachedAirQuality, loadAirQualityShared } from '$lib/api/airQuality';
 	import { t } from '$lib/i18n';
 	import { buildRangeGradient, getRangeBarGeometry, getTempColor } from '$lib/weather/tempRange';
 	import Landscape from '$lib/components/Landscape.svelte';
@@ -17,7 +17,7 @@
 	import MarineBadge from '$lib/components/MarineBadge.svelte';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import type { AirQualityData, MarineData } from '$lib/types';
-	import { getMarineData } from '$lib/api/marine';
+	import { getCachedMarineData, loadMarineDataShared } from '$lib/api/marine';
 	import {
 		createInitialPtrState,
 		reducePtrState,
@@ -218,15 +218,17 @@
 		return day ? visual.iconDay : visual.iconNight;
 	}
 
+	const canLoadExtras = $derived(Boolean(payload) && !isExpired);
+
 	// Best-effort AQI per active location with explicit loading/empty/error states
-	// and a request counter guarding against out-of-order responses on rapid city switches.
+	// and shared cache/in-flight deduplication across warm tab switches.
 	let airQualityData = $state<AirQualityData | null>(null);
 	let airQualityStatus = $state<'loading' | 'loaded' | 'empty' | 'error'>('loading');
 	let airQualityReqId = 0;
 	$effect(() => {
 		const loc = location.current;
 		const reqId = ++airQualityReqId;
-		if (!store.payload || isExpired || !settings.visibleSections.airQuality) {
+		if (!canLoadExtras || !settings.visibleSections.airQuality) {
 			airQualityData = null;
 			airQualityStatus = 'empty';
 			return;
@@ -235,31 +237,45 @@
 		if (cached) {
 			airQualityData = cached.data;
 			airQualityStatus = 'loaded';
-		} else {
-			airQualityData = null;
-			airQualityStatus = 'loading';
+			return;
 		}
-		const controller = new AbortController();
-		getDetailedAirQualityResult(loc.latitude, loc.longitude, controller.signal).then((result) => {
-			if (controller.signal.aborted || reqId !== airQualityReqId) return;
-			if (result.status === 'error' && cached) return;
+		airQualityData = null;
+		airQualityStatus = 'loading';
+		let cancelled = false;
+		loadAirQualityShared(loc.latitude, loc.longitude).then((result) => {
+			if (cancelled || reqId !== airQualityReqId) return;
 			airQualityData = result.data;
 			airQualityStatus = result.status;
 		});
-		return () => controller.abort();
+		return () => {
+			cancelled = true;
+		};
 	});
 
 	// Best-effort Marine data (sea temp/waves) for coastal locations
 	let marineData = $state<MarineData | null>(null);
+	let marineReqId = 0;
 	$effect(() => {
 		const loc = location.current;
+		const reqId = ++marineReqId;
+		if (!canLoadExtras || !settings.visibleSections.marine) {
+			marineData = null;
+			return;
+		}
+		const cached = getCachedMarineData(loc.latitude, loc.longitude);
+		if (cached) {
+			marineData = cached;
+			return;
+		}
 		marineData = null;
-		if (!store.payload || isExpired || !settings.visibleSections.marine) return;
-		const controller = new AbortController();
-		getMarineData(loc.latitude, loc.longitude, controller.signal).then((value) => {
-			if (!controller.signal.aborted) marineData = value;
+		let cancelled = false;
+		loadMarineDataShared(loc.latitude, loc.longitude).then((value) => {
+			if (cancelled || reqId !== marineReqId) return;
+			marineData = value;
 		});
-		return () => controller.abort();
+		return () => {
+			cancelled = true;
+		};
 	});
 
 	function dayNightFor(isoTime: string): boolean {

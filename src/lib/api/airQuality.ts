@@ -8,6 +8,7 @@ const AQI_CACHE_MAX = 16;
 
 type CachedAirQuality = { data: AirQualityData; fetchedAt: number };
 const aqiCache = new Map<string, CachedAirQuality>();
+const inFlightAqi = new Map<string, Promise<AirQualityResult>>();
 
 export function getCachedAirQuality(
 	latitude: number,
@@ -42,6 +43,7 @@ function setCachedAirQuality(latitude: number, longitude: number, data: AirQuali
 
 export function clearAirQualityCache(): void {
 	aqiCache.clear();
+	inFlightAqi.clear();
 }
 
 export const AIR_QUALITY_FIELDS = [
@@ -176,6 +178,32 @@ export async function getDetailedAirQualityResult(
 		clearTimeout(timer);
 		externalSignal?.removeEventListener('abort', onExternalAbort);
 	}
+}
+
+/**
+ * Shared browser AQI loader: reuses fresh cache entries and deduplicates
+ * concurrent in-flight requests so fast tab switches do not abort and
+ * restart identical fetches.
+ */
+export function loadAirQualityShared(latitude: number, longitude: number): Promise<AirQualityResult> {
+	const cached = getCachedAirQuality(latitude, longitude);
+	if (cached) {
+		return Promise.resolve({ status: 'loaded', data: cached.data });
+	}
+	if (typeof window === 'undefined') {
+		return getDetailedAirQualityResult(latitude, longitude);
+	}
+	const key = geoId(latitude, longitude);
+	const existing = inFlightAqi.get(key);
+	if (existing) return existing;
+
+	const promise = getDetailedAirQualityResult(latitude, longitude).finally(() => {
+		if (inFlightAqi.get(key) === promise) {
+			inFlightAqi.delete(key);
+		}
+	});
+	inFlightAqi.set(key, promise);
+	return promise;
 }
 
 /**

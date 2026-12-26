@@ -1,3 +1,9 @@
+<script module lang="ts">
+	// Track whether the client has already hydrated this route at least once
+	// so warm SPA navigations do not flash the SSR loading shell.
+	let hasClientMounted = false;
+</script>
+
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
@@ -35,8 +41,8 @@
 	const rows = new SvelteMap<string, Row>();
 
 	// SSR/hydration gate: the favorites list lives in localStorage, so server
-	// and client can't agree on it — render a skeleton until the client mounts.
-	let mounted = $state(false);
+	// and client can't agree on the first render; subsequent SPA visits render immediately.
+	let mounted = $state(hasClientMounted);
 
 	let currentLoadSeq = 0;
 
@@ -133,6 +139,7 @@
 	}
 
 	onMount(() => {
+		hasClientMounted = true;
 		mounted = true;
 
 		function onOnline(): void {
