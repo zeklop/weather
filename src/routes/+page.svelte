@@ -400,7 +400,7 @@
 						</div>
 						<div class="hero-feels">{t('home.feelsLike', lang, { temp: formatTemp(activeApparent) })}</div>
 						<div class="hero-secondary">
-							<span>{t('home.wind', lang, { speed: formatWindSpeed(activeWindSpeed, lang), dir: formatWindDirection(activeWindDir, lang) })}</span>
+							<span>{activeWindDir != null ? t('home.wind', lang, { speed: formatWindSpeed(activeWindSpeed, lang), dir: formatWindDirection(activeWindDir, lang) }) : formatWindSpeed(activeWindSpeed, lang)}</span>
 							{#if !activeHour}
 								<span>{t('home.pressure', lang, { pressure: formatPressure(payload.current.pressureHpa, lang) })}</span>
 							{:else if activeHour.precipitationProbability != null}
@@ -523,7 +523,7 @@
 									<div class="today-temps">
 										{t('home.dayAndNight', lang, { day: formatTemp(todayDay.temperatureMax), night: formatTemp(todayDay.temperatureMin) })}
 									</div>
-									{#if todayDay.precipitationSum < 1}
+									{#if todayDay.precipitationSum != null && todayDay.precipitationSum < 1}
 										<div class="today-note">{t('home.noSignificantPrecip', lang)}</div>
 									{/if}
 								</div>

@@ -97,12 +97,18 @@ export interface Translations {
 		temp: string;
 		precip: string;
 		wind: string;
+		windWithUnit: string;
 		day: string;
 		minMax: string;
 		nightMin: string;
 		dayMax: string;
 		precipProbabilityTitle: string;
 		noPrecipitation: string;
+		dry: string;
+		noData: string;
+		calm: string;
+		directionUnknown: string;
+		extendedAccuracyNote: string;
 	};
 	favorites: {
 		title: string;
@@ -419,7 +425,7 @@ export const translations: Record<Language, Translations> = {
 		app: {
 			name: 'Gradus',
 			title: 'Gradus',
-			description: 'Hourly and 10-day forecasts, precipitation maps and weather alerts.'
+			description: 'Hourly and up to 16-day forecasts, precipitation maps and weather alerts.'
 		},
 		nav: {
 			home: 'Now',
@@ -467,7 +473,7 @@ export const translations: Record<Language, Translations> = {
 			noSignificantPrecip: 'No significant precipitation',
 			sunrise: 'Sunrise: {time}',
 			sunset: 'Sunset: {time}',
-			forecast10Days: '10-day forecast →',
+			forecast10Days: 'Up to 16 days →',
 			precipitationChartTitle: 'Precipitation over 24 hours',
 			precipitationVolume: 'Amount',
 			precipitationProbability: 'Probability',
@@ -485,22 +491,28 @@ export const translations: Record<Language, Translations> = {
 		forecast: {
 			title: 'Forecast',
 			byHour: 'Hourly',
-			byDay: '10 days',
-			description: 'Detailed hourly and 10-day weather forecast',
+			byDay: 'Daily',
+			description: 'Detailed hourly forecast and outlook up to 16 days',
 			expired: 'This forecast has expired',
 			hourlyTitle: 'Hourly forecast',
-			dailyTitle: '10-day forecast',
+			dailyTitle: 'Daily forecast',
 			time: 'Time',
 			weather: 'Weather',
 			temp: 'Temp',
 			precip: 'Precip',
 			wind: 'Wind',
+			windWithUnit: 'Wind, {unit}',
 			day: 'Day',
 			minMax: 'Max / Min',
 			nightMin: 'Night min',
 			dayMax: 'Day max',
 			precipProbabilityTitle: 'Precipitation probability: {prob}',
-			noPrecipitation: 'No precipitation'
+			noPrecipitation: 'No precipitation',
+			dry: 'Dry',
+			noData: 'No data',
+			calm: 'Calm',
+			directionUnknown: 'Direction unavailable',
+			extendedAccuracyNote: 'Lower accuracy beyond day 10'
 		},
 		favorites: {
 			title: 'Favorites',
@@ -815,7 +827,7 @@ export const translations: Record<Language, Translations> = {
 		app: {
 			name: 'Градус',
 			title: 'Градус',
-			description: 'Погода по часам и на 10 дней, карта осадков и уведомления.'
+			description: 'Погода по часам и до 16 дней, карта осадков и уведомления.'
 		},
 		nav: {
 			home: 'Сейчас',
@@ -863,7 +875,7 @@ export const translations: Record<Language, Translations> = {
 			noSignificantPrecip: 'Без существенных осадков',
 			sunrise: 'Восход: {time}',
 			sunset: 'Закат: {time}',
-			forecast10Days: 'Прогноз на 10 дней →',
+			forecast10Days: 'До 16 дней →',
 			precipitationChartTitle: 'Осадки на 24 часа',
 			precipitationVolume: 'Количество',
 			precipitationProbability: 'Вероятность',
@@ -881,22 +893,28 @@ export const translations: Record<Language, Translations> = {
 		forecast: {
 			title: 'Прогноз',
 			byHour: 'По часам',
-			byDay: 'На 10 дней',
-			description: 'Подробный почасовой и 10-дневный прогноз погоды',
+			byDay: 'По дням',
+			description: 'Подробный почасовой прогноз и прогноз до 16 дней',
 			expired: 'Срок прогноза истёк',
 			hourlyTitle: 'Почасовой прогноз',
-			dailyTitle: 'Прогноз на 10 дней',
+			dailyTitle: 'Прогноз по дням',
 			time: 'Время',
 			weather: 'Погода',
 			temp: 'Темп',
 			precip: 'Осадки',
 			wind: 'Ветер',
+			windWithUnit: 'Ветер, {unit}',
 			day: 'День',
 			minMax: 'Макс / Мин',
 			nightMin: 'Ночной минимум',
 			dayMax: 'Дневной максимум',
 			precipProbabilityTitle: 'Вероятность осадков: {prob}',
-			noPrecipitation: 'Без осадков'
+			noPrecipitation: 'Без осадков',
+			dry: 'Сухо',
+			noData: 'Нет данных',
+			calm: 'Штиль',
+			directionUnknown: 'Направление неизвестно',
+			extendedAccuracyNote: 'Дальше 10-го дня точность прогноза ниже'
 		},
 		favorites: {
 			title: 'Избранное',

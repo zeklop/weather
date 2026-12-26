@@ -56,7 +56,7 @@ export default defineConfig(({ mode }) => {
 				manifest: {
 					name: 'Gradus',
 					short_name: 'Gradus',
-					description: 'Weather and forecast up to 10 days',
+					description: 'Weather and forecast up to 16 days',
 					lang: 'en',
 					display: 'standalone',
 					orientation: 'any',

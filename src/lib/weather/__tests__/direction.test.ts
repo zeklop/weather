@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatWindDirection, windDirectionAngle } from '../direction';
+import {
+	formatWindDirection,
+	formatWindDirectionDetail,
+	windDirectionAngle,
+	windDirectionSector
+} from '../direction';
 
 describe('formatWindDirection', () => {
 	it('maps the 8 compass points to English labels by default', () => {
@@ -58,5 +63,32 @@ describe('windDirectionAngle', () => {
 	it('normalizes input and keeps the angle in [0, 360)', () => {
 		expect(windDirectionAngle(360)).toBe(180);
 		expect(windDirectionAngle(-90)).toBe(90);
+	});
+
+	it('maps SW 211 degrees to a NE-pointing arrow angle (31 degrees)', () => {
+		expect(windDirectionAngle(211)).toBe(31);
+		expect(formatWindDirection(211, 'ru')).toBe('ЮЗ');
+		expect(formatWindDirection(211, 'en')).toBe('SW');
+		expect(formatWindDirectionDetail(211, 'ru')).toBe('Юго-западный, 211°');
+		expect(formatWindDirectionDetail(211, 'en')).toBe('Southwest, 211°');
+		expect(windDirectionSector(211)).toBe('sw');
+	});
+});
+
+describe('formatWindDirectionDetail & windDirectionSector', () => {
+	it.each([
+		[0, 'n', 'Северный, 0°', 'North, 0°'],
+		[45, 'ne', 'Северо-восточный, 45°', 'Northeast, 45°'],
+		[90, 'e', 'Восточный, 90°', 'East, 90°'],
+		[135, 'se', 'Юго-восточный, 135°', 'Southeast, 135°'],
+		[180, 's', 'Южный, 180°', 'South, 180°'],
+		[225, 'sw', 'Юго-западный, 225°', 'Southwest, 225°'],
+		[270, 'w', 'Западный, 270°', 'West, 270°'],
+		[315, 'nw', 'Северо-западный, 315°', 'Northwest, 315°'],
+		[360, 'n', 'Северный, 0°', 'North, 0°']
+	])('formats %i° as sector %s', (deg, sector, ru, en) => {
+		expect(windDirectionSector(deg)).toBe(sector);
+		expect(formatWindDirectionDetail(deg, 'ru')).toBe(ru);
+		expect(formatWindDirectionDetail(deg, 'en')).toBe(en);
 	});
 });

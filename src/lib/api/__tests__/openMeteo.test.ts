@@ -185,6 +185,139 @@ describe('normalizeForecast', () => {
 		expect(() => normalizeForecast(noDailyArray)).toThrow(/malformed forecast response/);
 	});
 
+	it('drops incomplete tail and interior hourly/daily entries without shifting dates', () => {
+		const partial = {
+			...RAW,
+			hourly: {
+				time: [
+					'2026-08-20T12:00',
+					'2026-08-20T13:00',
+					'2026-08-20T14:00',
+					'2026-08-20T15:00'
+				],
+				temperature_2m: [24.3, null, 24.1, null],
+				apparent_temperature: [25.1, 25.5, 24.9, null],
+				precipitation_probability: [30, 10, null, null],
+				precipitation: [0, 0.1, 0, null],
+				weather_code: [2, 3, 3, null],
+				wind_speed_10m: [4.2, 5.1, 6.3, null],
+				wind_direction_10m: [220, 230, null, null]
+			},
+			daily: {
+				time: ['2026-08-20', '2026-08-21', '2026-08-22', '2026-08-23'],
+				weather_code: [2, null, 3, null],
+				temperature_2m_max: [25.4, null, 22.0, null],
+				temperature_2m_min: [14.2, 13.8, 12.1, null],
+				apparent_temperature_max: [26.1, null, null, null],
+				apparent_temperature_min: [14.9, null, null, null],
+				sunrise: ['2026-08-20T05:09', '2026-08-21T05:11', '', null],
+				sunset: ['2026-08-20T20:24', '2026-08-21T20:21', '', null],
+				uv_index_max: [5.4, null, null, null],
+				precipitation_sum: [0.1, null, null, null],
+				precipitation_probability_max: [30, null, null, null],
+				wind_speed_10m_max: [9.2, null, null, null],
+				wind_gusts_10m_max: [17.4, null, null, null]
+			}
+		};
+		const payload = normalizeForecast(partial);
+
+		expect(payload.hourly.map((h) => h.time)).toEqual(['2026-08-20T12:00', '2026-08-20T14:00']);
+		expect(payload.hourly[1]).toMatchObject({
+			temperature: 24.1,
+			precipitationProbability: null,
+			windDirection: null
+		});
+
+		expect(payload.daily.map((d) => d.date)).toEqual(['2026-08-20', '2026-08-22']);
+		expect(payload.daily[1]).toMatchObject({
+			temperatureMax: 22.0,
+			temperatureMin: 12.1,
+			apparentMax: null,
+			apparentMin: null,
+			precipitationSum: null,
+			windSpeedMax: null,
+			windGustMax: null,
+			sunrise: null,
+			sunset: null,
+			uvIndexMax: null
+		});
+	});
+
+	it('normalizes a full 16-day response including midnight transitions', () => {
+		const hourlyTimes = Array.from({ length: 16 * 24 }, (_, idx) => {
+			const day = 1 + Math.floor(idx / 24);
+			const hour = idx % 24;
+			return `2026-08-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00`;
+		});
+		const dailyTimes = Array.from({ length: 16 }, (_, idx) => `2026-08-${String(1 + idx).padStart(2, '0')}`);
+		const full16 = {
+			...RAW,
+			hourly: {
+				time: hourlyTimes,
+				temperature_2m: hourlyTimes.map((_, i) => 10 + (i % 15)),
+				apparent_temperature: hourlyTimes.map((_, i) => 9 + (i % 15)),
+				precipitation_probability: hourlyTimes.map((_, i) => (i % 5 === 0 ? 0 : 25)),
+				precipitation: hourlyTimes.map(() => 0),
+				weather_code: hourlyTimes.map(() => 2),
+				wind_speed_10m: hourlyTimes.map(() => 4),
+				wind_direction_10m: hourlyTimes.map((_, i) => (i * 45) % 360)
+			},
+			daily: {
+				time: dailyTimes,
+				weather_code: dailyTimes.map(() => 2),
+				temperature_2m_max: dailyTimes.map((_, i) => 18 + (i % 5)),
+				temperature_2m_min: dailyTimes.map((_, i) => 9 + (i % 4)),
+				apparent_temperature_max: dailyTimes.map(() => 19),
+				apparent_temperature_min: dailyTimes.map(() => 8),
+				sunrise: dailyTimes.map((d) => `${d}T05:30`),
+				sunset: dailyTimes.map((d) => `${d}T20:30`),
+				uv_index_max: dailyTimes.map(() => 5),
+				precipitation_sum: dailyTimes.map(() => 0),
+				precipitation_probability_max: dailyTimes.map(() => 10),
+				wind_speed_10m_max: dailyTimes.map(() => 6),
+				wind_gusts_10m_max: dailyTimes.map(() => 11)
+			}
+		};
+
+		const payload = normalizeForecast(full16);
+		expect(payload.hourly).toHaveLength(384);
+		expect(payload.hourly[23].time).toBe('2026-08-01T23:00');
+		expect(payload.hourly[24].time).toBe('2026-08-02T00:00');
+		expect(payload.daily).toHaveLength(16);
+		expect(payload.daily[15].date).toBe('2026-08-16');
+	});
+
+	it('throws malformed when all hourly or daily entries are unusable', () => {
+		const emptyHourly = {
+			...RAW,
+			hourly: {
+				...RAW.hourly,
+				temperature_2m: [null, null, null]
+			}
+		};
+		expect(() => normalizeForecast(emptyHourly)).toThrow(/no usable entries/);
+
+		const emptyDaily = {
+			...RAW,
+			daily: {
+				...RAW.daily,
+				weather_code: [null, null]
+			}
+		};
+		expect(() => normalizeForecast(emptyDaily)).toThrow(/no usable entries/);
+	});
+
+	it('throws malformed when non-finite numbers appear', () => {
+		const bad = {
+			...RAW,
+			hourly: {
+				...RAW.hourly,
+				temperature_2m: [24.3, Number.NaN, 24.1]
+			}
+		};
+		expect(() => normalizeForecast(bad)).toThrow(/malformed forecast response/);
+	});
+
 	it('throws malformed when zipped arrays have unequal lengths', () => {
 		const shortTemp = {
 			...RAW,
@@ -221,7 +354,7 @@ describe('getForecast', () => {
 		expect(url.searchParams.get('latitude')).toBe('55.7558');
 		expect(url.searchParams.get('longitude')).toBe('37.6173');
 		expect(url.searchParams.get('timezone')).toBe('auto');
-		expect(url.searchParams.get('forecast_days')).toBe('10');
+		expect(url.searchParams.get('forecast_days')).toBe('16');
 		expect(url.searchParams.get('wind_speed_unit')).toBe('ms');
 		expect(url.searchParams.get('current')).toContain('temperature_2m');
 		expect(url.searchParams.get('current')).toContain('wind_gusts_10m');

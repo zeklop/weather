@@ -75,20 +75,12 @@ function requireStringsOrNull(block: JsonObject, key: string, length: number): (
 	return values;
 }
 
-function requireNumbers(block: JsonObject, key: string, length: number): number[] {
-	const arr = requireArray(block, key);
-	const values = arr.map((v) => {
-		if (typeof v !== 'number') throw malformed(`${key} contains non-number`);
-		return v;
-	});
-	if (values.length !== length) throw malformed(`${key} length mismatch`);
-	return values;
-}
-
 function requireNumbersOrNull(block: JsonObject, key: string, length: number): (number | null)[] {
 	const arr = requireArray(block, key);
 	const values = arr.map((v) => {
-		if (v !== null && typeof v !== 'number') throw malformed(`${key} contains non-number`);
+		if (v !== null && (typeof v !== 'number' || !Number.isFinite(v))) {
+			throw malformed(`${key} contains non-number`);
+		}
 		return v;
 	});
 	if (values.length !== length) throw malformed(`${key} length mismatch`);
@@ -97,7 +89,9 @@ function requireNumbersOrNull(block: JsonObject, key: string, length: number): (
 
 function requireNumberField(block: JsonObject, key: string): number {
 	const value = block[key];
-	if (typeof value !== 'number') throw malformed(`${key} missing or non-number`);
+	if (typeof value !== 'number' || !Number.isFinite(value)) {
+		throw malformed(`${key} missing or non-number`);
+	}
 	return value;
 }
 
@@ -117,68 +111,94 @@ function normalizeCurrent(block: JsonObject): CurrentWeather {
 		windDirection: requireNumberField(block, 'wind_direction_10m'),
 		windGusts: requireNumberField(block, 'wind_gusts_10m'),
 		precipitation: requireNumberField(block, 'precipitation'),
-		dewPoint: typeof block['dew_point_2m'] === 'number' ? block['dew_point_2m'] : undefined
+		dewPoint: typeof block['dew_point_2m'] === 'number' && Number.isFinite(block['dew_point_2m'])
+			? block['dew_point_2m']
+			: undefined
 	};
 }
 
 function normalizeHourly(block: JsonObject): HourForecast[] {
 	const length = requireArray(block, 'time').length;
 	const time = requireStrings(block, 'time', length);
-	const temperature = requireNumbers(block, 'temperature_2m', length);
-	const apparentTemperature = requireNumbers(block, 'apparent_temperature', length);
-	const weatherCode = requireNumbers(block, 'weather_code', length);
+	const temperature = requireNumbersOrNull(block, 'temperature_2m', length);
+	const apparentTemperature = requireNumbersOrNull(block, 'apparent_temperature', length);
+	const weatherCode = requireNumbersOrNull(block, 'weather_code', length);
 	const precipitationProbability = requireNumbersOrNull(block, 'precipitation_probability', length);
-	const precipitation = requireNumbers(block, 'precipitation', length);
-	const windSpeed = requireNumbers(block, 'wind_speed_10m', length);
-	const windDirection = requireNumbers(block, 'wind_direction_10m', length);
+	const precipitation = requireNumbersOrNull(block, 'precipitation', length);
+	const windSpeed = requireNumbersOrNull(block, 'wind_speed_10m', length);
+	const windDirection = requireNumbersOrNull(block, 'wind_direction_10m', length);
 
-	return time.map((_, i) => ({
-		time: time[i],
-		temperature: temperature[i],
-		apparentTemperature: apparentTemperature[i],
-		weatherCode: weatherCode[i],
-		precipitationProbability: precipitationProbability[i],
-		precipitation: precipitation[i],
-		windSpeed: windSpeed[i],
-		windDirection: windDirection[i]
-	}));
+	const rows: HourForecast[] = [];
+	for (let i = 0; i < length; i++) {
+		const temp = temperature[i];
+		const apparent = apparentTemperature[i];
+		const code = weatherCode[i];
+		const precip = precipitation[i];
+		const wind = windSpeed[i];
+		// Skip incomplete slots without shifting indices or fabricating zeros.
+		if (temp === null || apparent === null || code === null || precip === null || wind === null) {
+			continue;
+		}
+		rows.push({
+			time: time[i],
+			temperature: temp,
+			apparentTemperature: apparent,
+			weatherCode: code,
+			precipitationProbability: precipitationProbability[i],
+			precipitation: precip,
+			windSpeed: wind,
+			windDirection: windDirection[i]
+		});
+	}
+	if (rows.length === 0) throw malformed('hourly has no usable entries');
+	return rows;
 }
 
 function normalizeDaily(block: JsonObject): DayForecast[] {
 	const length = requireArray(block, 'time').length;
 	const time = requireStrings(block, 'time', length);
-	const weatherCode = requireNumbers(block, 'weather_code', length);
-	const temperatureMax = requireNumbers(block, 'temperature_2m_max', length);
-	const temperatureMin = requireNumbers(block, 'temperature_2m_min', length);
-	const apparentMax = requireNumbers(block, 'apparent_temperature_max', length);
-	const apparentMin = requireNumbers(block, 'apparent_temperature_min', length);
+	const weatherCode = requireNumbersOrNull(block, 'weather_code', length);
+	const temperatureMax = requireNumbersOrNull(block, 'temperature_2m_max', length);
+	const temperatureMin = requireNumbersOrNull(block, 'temperature_2m_min', length);
+	const apparentMax = requireNumbersOrNull(block, 'apparent_temperature_max', length);
+	const apparentMin = requireNumbersOrNull(block, 'apparent_temperature_min', length);
 	const precipitationProbabilityMax = requireNumbersOrNull(
 		block,
 		'precipitation_probability_max',
 		length
 	);
-	const precipitationSum = requireNumbers(block, 'precipitation_sum', length);
-	const windSpeedMax = requireNumbers(block, 'wind_speed_10m_max', length);
-	const windGustMax = requireNumbers(block, 'wind_gusts_10m_max', length);
+	const precipitationSum = requireNumbersOrNull(block, 'precipitation_sum', length);
+	const windSpeedMax = requireNumbersOrNull(block, 'wind_speed_10m_max', length);
+	const windGustMax = requireNumbersOrNull(block, 'wind_gusts_10m_max', length);
 	const sunrise = requireStringsOrNull(block, 'sunrise', length);
 	const sunset = requireStringsOrNull(block, 'sunset', length);
 	const uvIndexMax = requireNumbersOrNull(block, 'uv_index_max', length);
 
-	return time.map((_, i) => ({
-		date: time[i],
-		weatherCode: weatherCode[i],
-		temperatureMax: temperatureMax[i],
-		temperatureMin: temperatureMin[i],
-		apparentMax: apparentMax[i],
-		apparentMin: apparentMin[i],
-		precipitationProbabilityMax: precipitationProbabilityMax[i],
-		precipitationSum: precipitationSum[i],
-		windSpeedMax: windSpeedMax[i],
-		windGustMax: windGustMax[i],
-		sunrise: !sunrise[i] ? null : sunrise[i],
-		sunset: !sunset[i] ? null : sunset[i],
-		uvIndexMax: uvIndexMax[i]
-	}));
+	const rows: DayForecast[] = [];
+	for (let i = 0; i < length; i++) {
+		const code = weatherCode[i];
+		const tMax = temperatureMax[i];
+		const tMin = temperatureMin[i];
+		// Skip days missing core display fields without shifting dates.
+		if (code === null || tMax === null || tMin === null) continue;
+		rows.push({
+			date: time[i],
+			weatherCode: code,
+			temperatureMax: tMax,
+			temperatureMin: tMin,
+			apparentMax: apparentMax[i],
+			apparentMin: apparentMin[i],
+			precipitationProbabilityMax: precipitationProbabilityMax[i],
+			precipitationSum: precipitationSum[i],
+			windSpeedMax: windSpeedMax[i],
+			windGustMax: windGustMax[i],
+			sunrise: !sunrise[i] ? null : sunrise[i],
+			sunset: !sunset[i] ? null : sunset[i],
+			uvIndexMax: uvIndexMax[i]
+		});
+	}
+	if (rows.length === 0) throw malformed('daily has no usable entries');
+	return rows;
 }
 
 export function normalizeForecast(raw: unknown): ForecastPayload {
@@ -210,7 +230,7 @@ export async function getForecast(location: Location): Promise<ForecastPayload> 
 		hourly: HOURLY_FIELDS,
 		daily: DAILY_FIELDS,
 		timezone: 'auto',
-		forecast_days: '10',
+		forecast_days: '16',
 		wind_speed_unit: 'ms'
 	});
 

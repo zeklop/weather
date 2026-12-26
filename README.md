@@ -14,7 +14,7 @@
 
 **[Try it live → https://gradus.website](https://gradus.website/)**
 
-Gradus shows the weather now, an hourly forecast and a 10-day outlook. Saved forecasts stay available offline. The app uses SvelteKit 2, Svelte 5 and Open-Meteo.
+Gradus shows the weather now, an hourly forecast and an outlook up to 16 days. Saved forecasts stay available offline. The app uses SvelteKit 2, Svelte 5 and Open-Meteo.
 
 | Home | Forecast | Favorites | Settings |
 | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ You can install Gradus on your phone or desktop. The frontend runs on any static
 - **Expanded Weather Metrics:** UV index, humidity, dew point, and air quality index in a dedicated details card.
 - **Precipitation** — The next two hourly intervals and a 24-hour chart. An end time such as 13:00 describes the preceding hour. The forecast cannot pinpoint when rain will start.
 - **Hourly forecast** — Scroll through 24 hours and select a time to see the details.
-- **10-Day Forecast:** Daily summary on Home and detailed breakdown on the `/forecast/` page.
+- **Daily Forecast (up to 16 days):** Weekly summary on Home and detailed breakdown on the `/forecast/` page, with lower-accuracy note beyond day 10.
 - **City Search & Geocoding:** Powered by Open-Meteo Geocoding API (300 ms debounce, queries starting at 2 characters, up to 8 results with region/country, automatic request cancellation, localized queries).
 - **Favorites:** Fast local storage of favourite locations (`localStorage`), quick switching, and cached temperature previews on `/favorites/`.
 - **Settings:** City selection, GPS geolocation request, last updated status, theme (System / Light / Dark), language switcher (English / Russian), section customizer, weather alerts configuration, server push alerts toggle, and iOS installation guidance.

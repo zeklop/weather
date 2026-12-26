@@ -79,6 +79,22 @@ export function formatTemp(celsius: number): string {
 	return `${sign}${Math.abs(value)}°`;
 }
 
+export function formatWindValue(ms: number): number {
+	return activeUnits.wind === 'mph' ? Math.round(msToMph(ms) * 10) / 10 : Math.round(ms * 10) / 10;
+}
+
+export function formatWindNumber(ms: number, lang: Language = 'en'): string {
+	const value = formatWindValue(ms).toFixed(1);
+	return lang === 'ru' ? value.replace('.', ',') : value;
+}
+
+export function windUnitLabel(lang: Language = 'en'): string {
+	if (activeUnits.wind === 'mph') {
+		return lang === 'ru' ? 'миль/ч' : 'mph';
+	}
+	return lang === 'ru' ? 'м/с' : 'm/s';
+}
+
 export function formatWindSpeed(ms: number, lang: Language = 'en'): string {
 	if (activeUnits.wind === 'mph') {
 		const mph = (Math.round(msToMph(ms) * 10) / 10).toFixed(1);

@@ -31,7 +31,7 @@ export type HourForecast = {
 	precipitationProbability: number | null;
 	precipitation: number;
 	windSpeed: number;
-	windDirection: number;
+	windDirection: number | null;
 };
 
 export type DayForecast = {
@@ -39,12 +39,12 @@ export type DayForecast = {
 	weatherCode: number;
 	temperatureMax: number;
 	temperatureMin: number;
-	apparentMax: number;
-	apparentMin: number;
+	apparentMax: number | null;
+	apparentMin: number | null;
 	precipitationProbabilityMax: number | null;
-	precipitationSum: number;
-	windSpeedMax: number;
-	windGustMax: number;
+	precipitationSum: number | null;
+	windSpeedMax: number | null;
+	windGustMax: number | null;
 	sunrise: string | null; // ISO wall-time in location tz; null in polar latitudes (Open-Meteo returns "")
 	sunset: string | null; // ISO wall-time in location tz; null in polar latitudes
 	uvIndexMax: number | null;

@@ -14,9 +14,20 @@
 		isToday
 	} from '$lib/weather/format';
 	import { getHourStartIdx, getWallNow } from '$lib/weather/now';
-	import { formatPrecipMm, formatTemp, formatWindSpeed } from '$lib/weather/units';
+	import {
+		formatPrecipMm,
+		formatTemp,
+		formatWindNumber,
+		formatWindSpeed,
+		windUnitLabel
+	} from '$lib/weather/units';
+	import {
+		formatWindDirectionDetail,
+		windDirectionAngle,
+		windDirectionSector
+	} from '$lib/weather/direction';
 	import { isDay } from '$lib/weather/dayNight';
-	import type { DayForecast, HourForecast } from '$lib/types';
+	import type { DayForecast } from '$lib/types';
 
 	const daily = $derived(page.url.searchParams.get('view') === 'daily' || page.url.hash === '#daily');
 	const store = getForecastStore();
@@ -43,10 +54,15 @@
 	const hourStartIdx = $derived(rawHourStartIdx >= 0 ? rawHourStartIdx : 0);
 
 	const hourRows = $derived(payload && rawHourStartIdx >= 0 ? payload.hourly.slice(hourStartIdx, hourStartIdx + 48) : []);
-	const dailyRows = $derived(payload && nowIso && rawHourStartIdx >= 0 ? payload.daily.filter(d => d.date >= nowIso.slice(0, 10)).slice(0, 10) : []);
+	const dailyRows = $derived(payload && nowIso && rawHourStartIdx >= 0 ? payload.daily.filter(d => d.date >= nowIso.slice(0, 10)).slice(0, 16) : []);
 	const isCurrentHour = $derived(
 		!!(payload && nowIso && payload.current.time.slice(0, 13) === nowIso.slice(0, 13) && payload.hourly[hourStartIdx]?.time.slice(0, 13) === nowIso.slice(0, 13))
 	);
+	let openWindKey = $state<string | null>(null);
+
+	function toggleWindDetail(key: string): void {
+		openWindKey = openWindKey === key ? null : key;
+	}
 
 	const dayByDate = $derived(
 		payload ? new Map(payload.daily.map((d) => [d.date, d])) : new Map<string, DayForecast>()
@@ -67,10 +83,12 @@
 		return isDay(`${d.date}T12:00`, d.sunrise, d.sunset).isDay;
 	}
 
-	function hourPrecip(h: HourForecast): string | null {
-		return h.precipitationProbability != null
-			? `${h.precipitationProbability}%`
-			: null;
+	function precipProbClass(prob: number | null): string {
+		if (prob == null) return 'empty';
+		if (prob <= 0) return 'zero';
+		if (prob < 30) return 'prob-low';
+		if (prob < 70) return 'prob-med';
+		return 'prob-high';
 	}
 </script>
 
@@ -134,34 +152,107 @@
 						<span class="col-icon" title={t('forecast.weather', lang)}></span>
 						<span class="col-temp">{settings.tempUnit === 'fahrenheit' ? '°F' : '°C'}</span>
 						<span class="col-precip">{t('forecast.precip', lang)}</span>
-						<span class="col-wind">{t('forecast.wind', lang)}</span>
+						<span class="col-wind">{t('forecast.windWithUnit', lang, { unit: windUnitLabel(lang) })}</span>
 					</div>
 					{#each hourRows as h, i}
-						{@const shown = isCurrentHour && i === 0 ? payload.current : h}
+						{@const isNowRow = isCurrentHour && i === 0}
+						{@const shown = isNowRow ? payload.current : h}
 						{@const v = getWeatherVisual(shown.weatherCode, lang)}
-						{@const p = isCurrentHour && i === 0 ? null : hourPrecip(h)}
 						{@const showDayHeader = i === 0 || h.time.slice(0, 10) !== hourRows[i - 1]?.time.slice(0, 10)}
+						{@const windSpeed = typeof shown.windSpeed === 'number' && Number.isFinite(shown.windSpeed) ? shown.windSpeed : null}
+						{@const windDir = typeof shown.windDirection === 'number' && Number.isFinite(shown.windDirection) ? shown.windDirection : null}
+						{@const isCalm = windSpeed !== null && windSpeed === 0}
+						{@const windKey = isNowRow ? 'now' : h.time}
+						{@const windDetail = windDir !== null ? formatWindDirectionDetail(windDir, lang) : null}
+						{@const windSector = windDir !== null ? windDirectionSector(windDir) : null}
 						{#if showDayHeader}
 							<div class="day-divider" role="heading" aria-level="3">
 								<span>{formatDayHeader(h.time.slice(0, 10), nowIso, lang)}</span>
 							</div>
 						{/if}
-						<div class="hour-row" class:current={isCurrentHour && i === 0}>
-							<span class="hour-time">{isCurrentHour && i === 0 ? t('home.now', lang) : formatHour(h.time)}</span>
+						<div class="hour-row" class:current={isNowRow}>
+							<span class="hour-time">{isNowRow ? t('home.now', lang) : formatHour(h.time)}</span>
 							<div class="hour-icon">
 								<WeatherIcon name={iconName(v, dayNightFor(h.time))} size={32} />
 								<span class="sr-only">{v.shortLabel}</span>
 							</div>
 							<span class="hour-temp">{formatTemp(shown.temperature)}</span>
-							<span class="hour-precip" class:empty={p === null} title={p ? t('forecast.precipProbabilityTitle', lang, { prob: p }) : (lang === 'ru' ? 'Нет данных' : 'No data')}>
-								{#if p}
-									{p}<span class="sr-only"> {t('home.precipProbability', lang)}</span>
+							{#if isNowRow}
+								{@const currentPrecip = typeof shown.precipitation === 'number' && Number.isFinite(shown.precipitation) ? shown.precipitation : null}
+								{#if currentPrecip === null}
+									<span class="hour-precip empty" title={t('forecast.noData', lang)}>
+										<span class="sr-only">{t('forecast.noData', lang)}</span>
+										<span aria-hidden="true">–</span>
+									</span>
+								{:else if currentPrecip === 0}
+									<span class="hour-precip dry" title={t('forecast.noPrecipitation', lang)}>
+										{t('forecast.dry', lang)}
+									</span>
 								{:else}
-									<span class="sr-only">{lang === 'ru' ? 'Нет данных' : 'No data'}</span>
-									<span aria-hidden="true">–</span>
+									<span class="hour-precip prob-high" title={formatPrecipMm(currentPrecip, lang)}>
+										{formatPrecipMm(currentPrecip, lang)}
+									</span>
+								{/if}
+							{:else}
+								{@const prob = h.precipitationProbability}
+								{#if prob != null && Number.isFinite(prob)}
+									{@const probLabel = `${prob}%`}
+									<span class="hour-precip {precipProbClass(prob)}" title={t('forecast.precipProbabilityTitle', lang, { prob: probLabel })}>
+										{probLabel}<span class="sr-only"> {t('home.precipProbability', lang)}</span>
+									</span>
+								{:else}
+									<span class="hour-precip empty" title={t('forecast.noData', lang)}>
+										<span class="sr-only">{t('forecast.noData', lang)}</span>
+										<span aria-hidden="true">–</span>
+									</span>
+								{/if}
+							{/if}
+							<span class="hour-wind">
+								{#if windSpeed === null}
+									<span class="wind-empty" title={t('forecast.noData', lang)}>
+										<span class="sr-only">{t('forecast.noData', lang)}</span>
+										<span aria-hidden="true">–</span>
+									</span>
+								{:else if isCalm}
+									<span class="wind-calm" title={t('forecast.calm', lang)}>
+										{formatWindNumber(windSpeed, lang)}<span class="sr-only"> {windUnitLabel(lang)}, {t('forecast.calm', lang)}</span>
+									</span>
+								{:else if windDir === null || !windDetail || !windSector}
+									<span class="wind-no-dir" title={t('forecast.directionUnknown', lang)}>
+										{formatWindNumber(windSpeed, lang)}<span class="sr-only"> {windUnitLabel(lang)}, {t('forecast.directionUnknown', lang)}</span>
+									</span>
+								{:else}
+									<button
+										type="button"
+										class="wind-btn"
+										aria-expanded={openWindKey === windKey}
+										aria-label="{formatWindSpeed(windSpeed, lang)}, {windDetail}"
+										title={windDetail}
+										onclick={() => toggleWindDetail(windKey)}
+									>
+										<span class="wind-num">{formatWindNumber(windSpeed, lang)}</span>
+										<svg
+											class="wind-arrow wind-dir-{windSector}"
+											viewBox="0 0 16 16"
+											width="13"
+											height="13"
+											aria-hidden="true"
+											style:transform="rotate({windDirectionAngle(windDir)}deg)"
+										>
+											<path
+												d="M8 2.2 12.6 12.8 8 10.3 3.4 12.8Z"
+												fill="currentColor"
+											/>
+										</svg>
+									</button>
 								{/if}
 							</span>
-							<span class="hour-wind">{formatWindSpeed(shown.windSpeed, lang)}</span>
+							{#if openWindKey === windKey && windDetail && !isCalm}
+								<div class="wind-detail" role="status">
+									<span class="wind-detail-dot wind-dir-{windSector}" aria-hidden="true"></span>
+									<span>{windDetail}</span>
+								</div>
+							{/if}
 						</div>
 					{/each}
 				</div>
@@ -176,11 +267,14 @@
 						<span class="col-precip">{t('forecast.precip', lang)}</span>
 						<span class="col-temps">{t('forecast.minMax', lang)}</span>
 					</div>
-					{#each dailyRows as d}
+					{#each dailyRows as d, di}
 						{@const dv = getWeatherVisual(d.weatherCode, lang)}
 						{@const today = !!nowIso && isToday(d.date, nowIso)}
 						{@const hasProb = d.precipitationProbabilityMax != null}
-						{@const hasMm = d.precipitationSum > 0}
+						{@const hasMm = d.precipitationSum != null && d.precipitationSum > 0}
+						{#if di === 10}
+							<div class="extended-note" role="note">{t('forecast.extendedAccuracyNote', lang)}</div>
+						{/if}
 						<div class="day-row">
 							<span class="day-label" class:today title={today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}>
 								{today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}
@@ -195,13 +289,13 @@
 										{#if hasProb}
 											<span class="precip-prob">{d.precipitationProbabilityMax}%<span class="sr-only"> {t('home.precipProbability', lang)}</span></span>
 										{/if}
-										{#if hasMm}
+										{#if hasMm && d.precipitationSum != null}
 											<span class="precip-mm">{formatPrecipMm(d.precipitationSum, lang)}</span>
 										{/if}
 									</div>
 								{:else}
-									<span class="day-precip-empty" title={lang === 'ru' ? 'Нет данных' : 'No data'}>
-										<span class="sr-only">{lang === 'ru' ? 'Нет данных' : 'No data'}</span>
+									<span class="day-precip-empty" title={t('forecast.noData', lang)}>
+										<span class="sr-only">{t('forecast.noData', lang)}</span>
 										<span aria-hidden="true">–</span>
 									</span>
 								{/if}
@@ -402,7 +496,7 @@
 
 	.hour-header {
 		display: grid;
-		grid-template-columns: minmax(48px, 1fr) 36px minmax(40px, .7fr) minmax(50px, 1fr) minmax(64px, 1fr);
+		grid-template-columns: minmax(46px, 1fr) 34px minmax(38px, .7fr) minmax(48px, 1fr) minmax(66px, 1.15fr);
 		align-items: center;
 		gap: var(--space-2);
 		padding: var(--space-2) 0;
@@ -427,6 +521,7 @@
 	}
 	.hour-header .col-wind {
 		text-align: right;
+		white-space: nowrap;
 	}
 
 	.day-divider {
@@ -444,7 +539,7 @@
 
 	.hour-row {
 		display: grid;
-		grid-template-columns: minmax(48px, 1fr) 36px minmax(40px, .7fr) minmax(50px, 1fr) minmax(64px, 1fr);
+		grid-template-columns: minmax(46px, 1fr) 34px minmax(38px, .7fr) minmax(48px, 1fr) minmax(66px, 1.15fr);
 		align-items: center;
 		gap: var(--space-2);
 		min-height: 49px;
@@ -481,21 +576,120 @@
 	.hour-temp {
 		font-size: 1rem;
 		font-weight: 600;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.hour-precip {
 		font-size: .875rem;
-		color: var(--accent-strong);
 		text-align: right;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
-	.hour-precip.empty {
+	.hour-precip.empty,
+	.hour-precip.dry,
+	.hour-precip.zero {
 		color: var(--text-secondary);
+	}
+
+	.hour-precip.prob-low {
+		color: color-mix(in srgb, var(--accent-strong) 72%, var(--text-secondary));
+		font-weight: 500;
+	}
+
+	.hour-precip.prob-med {
+		color: var(--accent-strong);
+		font-weight: 600;
+	}
+
+	.hour-precip.prob-high {
+		color: var(--accent-strong);
+		font-weight: 700;
 	}
 
 	.hour-wind {
 		font-size: 14px;
 		text-align: right;
+		color: var(--text-primary);
+		font-variant-numeric: tabular-nums;
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+	}
+
+	.wind-empty,
+	.wind-calm,
+	.wind-no-dir {
+		color: var(--text-secondary);
+		padding-inline: 2px;
+	}
+
+	.wind-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 4px;
+		min-height: 36px;
+		padding: 0 2px;
+		border: none;
+		background: transparent;
+		color: var(--text-primary);
+		font: inherit;
+		font-variant-numeric: tabular-nums;
+		cursor: pointer;
+		border-radius: 8px;
+		white-space: nowrap;
+	}
+
+	.wind-arrow {
+		flex-shrink: 0;
+		display: block;
+	}
+
+	.wind-dir-n { color: #1d4ed8; }
+	.wind-dir-ne, .wind-dir-nw { color: #0284c7; }
+	.wind-dir-e, .wind-dir-w { color: #0f766e; }
+	.wind-dir-se, .wind-dir-sw { color: #c2410c; }
+	.wind-dir-s { color: #d9485f; }
+
+	:global([data-theme='dark']) .wind-dir-n { color: #60a5fa; }
+	:global([data-theme='dark']) .wind-dir-ne, :global([data-theme='dark']) .wind-dir-nw { color: #38bdf8; }
+	:global([data-theme='dark']) .wind-dir-e, :global([data-theme='dark']) .wind-dir-w { color: #2dd4bf; }
+	:global([data-theme='dark']) .wind-dir-se, :global([data-theme='dark']) .wind-dir-sw { color: #fb923c; }
+	:global([data-theme='dark']) .wind-dir-s { color: #fb7185; }
+
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='light'])) .wind-dir-n { color: #60a5fa; }
+		:global(:root:not([data-theme='light'])) .wind-dir-ne, :global(:root:not([data-theme='light'])) .wind-dir-nw { color: #38bdf8; }
+		:global(:root:not([data-theme='light'])) .wind-dir-e, :global(:root:not([data-theme='light'])) .wind-dir-w { color: #2dd4bf; }
+		:global(:root:not([data-theme='light'])) .wind-dir-se, :global(:root:not([data-theme='light'])) .wind-dir-sw { color: #fb923c; }
+		:global(:root:not([data-theme='light'])) .wind-dir-s { color: #fb7185; }
+	}
+
+	.wind-detail {
+		grid-column: 1 / -1;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 6px;
+		padding: 0 2px 8px;
+		font-size: 12px;
+		color: var(--text-secondary);
+	}
+
+	.wind-detail-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: currentColor;
+		flex-shrink: 0;
+	}
+
+	.extended-note {
+		padding: 10px 0 8px;
+		border-bottom: 1px solid var(--divider);
+		font-size: 12px;
+		color: var(--text-secondary);
 	}
 
 	/* ---------- daily table ---------- */
