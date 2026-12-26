@@ -114,10 +114,11 @@ npm run build
 
 Live applications: **`https://gradus.website/`** (root path, Cloudflare Pages) and **`https://zeklop.github.io/weather/`** (`/weather` subpath, GitHub Pages).
 
-Both deployments are updated automatically on every push to `main` by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (or manually via `workflow_dispatch`). The workflow runs `npm run check`, `npm test`, and `npm run check:icons`, then builds two variants:
+Both deployments are updated automatically on every push to `main` by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (or manually via `workflow_dispatch`):
 
-- **GitHub Pages (`deploy` job):** `PUBLIC_BASE_PATH=/weather npm run build`
-- **Cloudflare Pages (`deploy-cloudflare-pages` job):** `PUBLIC_BASE_PATH='' npm run build` → project `weather` (`gradus.website`)
+- **`build` job:** runs `npm run check`, `npm test`, and `npm run check:icons`, builds the GitHub Pages subpath variant (`PUBLIC_BASE_PATH=/weather npm run build`), and uploads the Pages artifact.
+- **`deploy` job:** publishes that artifact to GitHub Pages and runs the smoke check.
+- **`deploy-cloudflare-pages` job:** builds the root variant (`PUBLIC_BASE_PATH='' npm run build`), deploys it to Cloudflare Pages project `weather` (`gradus.website`), and runs the smoke check.
 
 Optional build-time variables (see [`.env.example`](.env.example)):
 
@@ -136,6 +137,8 @@ PUBLIC_BASE_PATH='' npm run build
 ```
 
 > Note: plain `npm run build` also uses root mode only when `PUBLIC_BASE_PATH` is unset in your shell and `.env` file (`.env.example` sets `PUBLIC_BASE_PATH=/weather`).
+
+All manifest, Service Worker, and static asset paths automatically resolve against the root `/`.
 
 ### 3. VPS / Static Web Server (Caddy)
 

@@ -114,10 +114,11 @@ npm run build
 
 Градус доступен по двум адресам: **`https://gradus.website/`** (корень домена, Cloudflare Pages) и **`https://zeklop.github.io/weather/`** (подпуть `/weather/`, GitHub Pages).
 
-При пуше в `main` (или ручном запуске `workflow_dispatch`) workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) прогоняет `npm run check`, `npm test` и `npm run check:icons`, затем собирает и публикует два варианта:
+При пуше в `main` (или ручном запуске `workflow_dispatch`) workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) обновляет оба деплоя:
 
-- **GitHub Pages (job `deploy`):** `PUBLIC_BASE_PATH=/weather npm run build`
-- **Cloudflare Pages (job `deploy-cloudflare-pages`):** `PUBLIC_BASE_PATH='' npm run build` → проект `weather` (`gradus.website`)
+- **job `build`:** запускает `npm run check`, `npm test` и `npm run check:icons`, собирает вариант для подпути GitHub Pages (`PUBLIC_BASE_PATH=/weather npm run build`) и загружает артефакт Pages.
+- **job `deploy`:** публикует этот артефакт в GitHub Pages и выполняет smoke-проверку.
+- **job `deploy-cloudflare-pages`:** собирает корневой вариант (`PUBLIC_BASE_PATH='' npm run build`), публикует его в проект Cloudflare Pages `weather` (`gradus.website`) и выполняет smoke-проверку.
 
 Переменные окружения времени сборки (см. [`.env.example`](.env.example)):
 
@@ -185,7 +186,7 @@ npx wrangler deploy
 1. Откройте **`https://gradus.website/`** (или **`https://zeklop.github.io/weather/`**) в браузере Chrome на Android.
 2. Нажмите кнопку меню (**⋮**) и выберите **«Добавить на главный экран»** / **«Установить приложение»** — либо нажмите баннер установки, который появляется в верхней части приложения.
 3. Подтвердите установку.
-4. Запустите приложение с главного экрана — иконка называется **«Gradus»** (название приложения в русском интерфейсе — «Градус») — оно откроется в полноэкранном standalone-режиме с оффлайн-кэшированием и бейджем текущей температуры на иконке (отображение бейджа также зависит от лаунчера).
+4. Запустите приложение с главного экрана — иконка называется **«Gradus»** (название приложения в русском интерфейсе — «Градус») — оно откроется в полноэкранном standalone-режиме с офлайн-кэшированием и бейджем текущей температуры на иконке (отображение бейджа также зависит от лаунчера).
 
 ---
 
