@@ -85,23 +85,30 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 4. Radar Precipitation Data: RainViewer
+## 4. Precipitation Radar & Forecast Layers: RainViewer & ECCC GeoMet / GDPS
 
-- **Provider:** RainViewer (https://www.rainviewer.com/)
-- **Used for:** Past and forecast precipitation radar frames rendered on the `/map/` route (`api.rainviewer.com`, `tilecache.rainviewer.com`).
-- **Attribution:** Radar imagery is provided by the RainViewer public API. See https://www.rainviewer.com/api.html for terms and attribution requirements.
-
----
-
-## 5. Map Basemap Tiles: OpenStreetMap & CARTO
-
-- **Providers:** OpenStreetMap (https://www.openstreetmap.org/), CARTO (https://carto.com/)
-- **Used for:** Standard basemap tiles on the `/map/` route.
-- **Attribution:** © OpenStreetMap contributors (ODbL), © CARTO. See https://www.openstreetmap.org/copyright.
+- **RainViewer** (https://www.rainviewer.com/): radar imagery rendered on `/map/` where coverage is available (`api.rainviewer.com`, `tilecache.rainviewer.com`). See https://www.rainviewer.com/api.html for terms and attribution requirements.
+- **ECCC GeoMet / GDPS** (https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps-geomet/): hourly precipitation accumulation model forecast (`GDPS_15km_Precip-Accum1h`, 15 km grid, `geo.weather.gc.ca`) used outside RainViewer radar coverage, including Russia and Belarus.
 
 ---
 
-## 6. Frameworks & Build Tools
+## 5. Map Basemap Tiles: OpenStreetMap
+
+- **Provider:** OpenStreetMap (https://www.openstreetmap.org/)
+- **Used for:** Standard basemap tiles on the `/map/` route (`tile.openstreetmap.org`).
+- **Attribution:** © OpenStreetMap contributors (ODbL). See https://www.openstreetmap.org/copyright.
+- *Previous use:* CARTO basemap tiles were used in an earlier version and are no longer active.
+
+---
+
+## 6. Reverse Geocoding: BigDataCloud
+
+- **Provider:** BigDataCloud (https://www.bigdatacloud.com/)
+- **Used for:** Free client-side reverse geocoding (`api.bigdatacloud.net`) to resolve GPS coordinates into localized city names.
+
+---
+
+## 7. Frameworks & Build Tools
 
 ### Svelte & SvelteKit
 - **Source:** https://github.com/sveltejs/svelte, https://github.com/sveltejs/kit
@@ -120,7 +127,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 7. Original Artwork & App Icons
+## 8. Original Artwork & App Icons
 
 - The app icon (`static/icons/app/icon-source.svg` and generated PNGs `icon-180.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) was created specifically for this project.
 - No proprietary Yandex imagery, typography, or assets are included.
