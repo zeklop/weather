@@ -9,7 +9,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import { getForecast } from '$lib/api/openMeteo';
+	import { fetchFavoriteForecastShared } from '$lib/stores/favoritesFetch';
 	import { cacheKey, statusOf } from '$lib/cache/forecastCache';
 	import { openSearch } from '$lib/components/SearchSheet.svelte';
 	import { getForecastStore } from '$lib/stores/context';
@@ -104,7 +104,7 @@
 				}
 
 				try {
-					const payload = await getForecast(loc);
+					const payload = await fetchFavoriteForecastShared(loc);
 					if (seq !== currentLoadSeq) return;
 					if (!favorites.isFavorite(loc)) continue;
 					const now = Date.now();
