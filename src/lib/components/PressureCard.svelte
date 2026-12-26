@@ -77,29 +77,31 @@
 		aria-controls={detailsId}
 		onclick={() => (expanded = !expanded)}
 	>
-		<span class="pressure-title">{t('home.pressureTitle', lang)}</span>
-		<span class="pressure-summary">
-			<span class="pressure-current">{currentLabel}</span>
-			{#if trendLabel && deltaLabel}
-				<span class="pressure-trend trend-{summary.trend}" title="{trendLabel} · {t('home.pressureChange6h', lang, { delta: deltaLabel })}">
-					<svg
-						class="trend-icon"
-						viewBox="0 0 16 16"
-						width="14"
-						height="14"
-						aria-hidden="true"
-					>
-						{#if summary.trend === 'rising'}
-							<path d="M3 12 12.5 3.5M12.5 3.5H6.5M12.5 3.5V9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-						{:else if summary.trend === 'falling'}
-							<path d="M3 4 12.5 12.5M12.5 12.5H6.5M12.5 12.5V6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-						{:else}
-							<path d="M2.5 8H13.5M10 4.5 13.5 8 10 11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-						{/if}
-					</svg>
-					<span class="sr-only">{trendLabel} · {t('home.pressureChange6h', lang, { delta: deltaLabel })}</span>
-				</span>
-			{/if}
+		<span class="pressure-row-main">
+			<span class="pressure-title">{t('home.pressureTitle', lang)}</span>
+			<span class="pressure-summary">
+				<span class="pressure-current">{currentLabel}</span>
+				{#if trendLabel && deltaLabel}
+					<span class="pressure-trend trend-{summary.trend}" title="{trendLabel} · {t('home.pressureChange6h', lang, { delta: deltaLabel })}">
+						<svg
+							class="trend-icon"
+							viewBox="0 0 16 16"
+							width="14"
+							height="14"
+							aria-hidden="true"
+						>
+							{#if summary.trend === 'rising'}
+								<path d="M3 12 12.5 3.5M12.5 3.5H6.5M12.5 3.5V9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+							{:else if summary.trend === 'falling'}
+								<path d="M3 4 12.5 12.5M12.5 12.5H6.5M12.5 12.5V6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+							{:else}
+								<path d="M2.5 8H13.5M10 4.5 13.5 8 10 11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+							{/if}
+						</svg>
+						<span class="sr-only">{trendLabel} · {t('home.pressureChange6h', lang, { delta: deltaLabel })}</span>
+					</span>
+				{/if}
+			</span>
 		</span>
 		<svg
 			class="pressure-chevron"
@@ -193,10 +195,10 @@
 	}
 
 	.pressure-toggle {
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: 2px var(--space-2);
+		column-gap: var(--space-2);
 		width: 100%;
 		min-height: 58px;
 		padding: 10px var(--space-4);
@@ -208,9 +210,20 @@
 		cursor: pointer;
 	}
 
+	.pressure-row-main {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 2px var(--space-2);
+		min-width: 0;
+	}
+
 	@media (max-width: 360px) {
 		.pressure-toggle {
 			padding-inline: 12px;
+			column-gap: 6px;
+		}
+		.pressure-row-main {
 			column-gap: 6px;
 		}
 	}
