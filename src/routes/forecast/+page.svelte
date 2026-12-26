@@ -90,6 +90,14 @@
 		if (prob < 70) return 'prob-med';
 		return 'prob-high';
 	}
+
+	function formatUvMax(value: number, language: 'ru' | 'en'): string {
+		if (value > 0 && value < 1) {
+			const v = value.toFixed(1);
+			return language === 'ru' ? v.replace('.', ',') : v;
+		}
+		return String(Math.round(value));
+	}
 </script>
 
 {#if !payload && (status === 'idle' || status === 'loading')}
@@ -276,9 +284,17 @@
 							<div class="extended-note" role="note">{t('forecast.extendedAccuracyNote', lang)}</div>
 						{/if}
 						<div class="day-row">
-							<span class="day-label" class:today title={today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}>
-								{today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}
-							</span>
+							<div class="day-meta">
+								<span class="day-label" class:today title={today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}>
+									{today ? t('home.today', lang) : formatDayAndDate(d.date, lang)}
+								</span>
+								{#if d.uvIndexMax != null && Number.isFinite(d.uvIndexMax)}
+									{@const uvText = formatUvMax(d.uvIndexMax, lang)}
+									<span class="day-uv" title={t('forecast.uvMaxSr', lang, { value: uvText })}>
+										{t('forecast.uvMax', lang, { value: uvText })}<span class="sr-only"> ({t('forecast.uvMaxSr', lang, { value: uvText })})</span>
+									</span>
+								{/if}
+							</div>
 							<div class="day-icon">
 								<WeatherIcon name={iconName(dv, dayIsDay(d))} size={32} />
 								<span class="sr-only">{dv.shortLabel}</span>
@@ -739,11 +755,25 @@
 		border-bottom: none;
 	}
 
+	.day-meta {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		line-height: 1.2;
+	}
+
 	.day-label {
 		font-size: 14px;
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.day-uv {
+		font-size: 11px;
+		color: var(--text-secondary);
+		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 

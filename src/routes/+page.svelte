@@ -11,6 +11,7 @@
 	import WeatherIcon from '$lib/components/WeatherIcon.svelte';
 	import WeatherAlertCard from '$lib/components/WeatherAlertCard.svelte';
 	import PrecipitationChart from '$lib/components/PrecipitationChart.svelte';
+	import PressureCard from '$lib/components/PressureCard.svelte';
 	import AstronomyCard from '$lib/components/AstronomyCard.svelte';
 	import AirQualityCard from '$lib/components/AirQualityCard.svelte';
 	import MarineBadge from '$lib/components/MarineBadge.svelte';
@@ -35,7 +36,7 @@
 		getWallNow,
 		precipitationWindow
 	} from '$lib/weather/now';
-	import { formatPressure, formatTemp, formatWindSpeed } from '$lib/weather/units';
+	import { formatTemp, formatWindSpeed } from '$lib/weather/units';
 	import { formatWindDirection } from '$lib/weather/direction';
 	import { isDay } from '$lib/weather/dayNight';
 	import { hasMeaningfulPrecipitation } from '$lib/weather/chart';
@@ -226,7 +227,7 @@
 		const loc = location.current;
 		const reqId = ++airQualityReqId;
 		airQualityData = null;
-		if (!store.payload || isExpired || (!settings.visibleSections.airQuality && !settings.visibleSections.metrics)) {
+		if (!store.payload || isExpired || !settings.visibleSections.airQuality) {
 			airQualityStatus = 'empty';
 			return;
 		}
@@ -252,9 +253,6 @@
 		});
 		return () => controller.abort();
 	});
-
-	const aqi = $derived(airQualityData?.aqi ?? null);
-	const uvToday = $derived(todayDay?.uvIndexMax ?? null);
 
 	function dayNightFor(isoTime: string): boolean {
 		const d = dayByDate.get(isoTime.slice(0, 10));
@@ -402,7 +400,7 @@
 						<div class="hero-secondary">
 							<span>{activeWindDir != null ? t('home.wind', lang, { speed: formatWindSpeed(activeWindSpeed, lang), dir: formatWindDirection(activeWindDir, lang) }) : formatWindSpeed(activeWindSpeed, lang)}</span>
 							{#if !activeHour}
-								<span>{t('home.pressure', lang, { pressure: formatPressure(payload.current.pressureHpa, lang) })}</span>
+								<span>{t('home.humidityValue', lang, { humidity: `${payload.current.humidity}%` })}</span>
 							{:else if activeHour.precipitationProbability != null}
 								<span>{t('home.precipProbability', lang)}: {activeHour.precipitationProbability}%</span>
 							{/if}
@@ -431,28 +429,8 @@
 							<div class="precip-text">{precipCard}</div>
 						</a>
 					{/if}
-				{:else if secId === 'metrics' && !isExpired}
-					<div class="card metrics" role="group" aria-label={t('home.metricsTitle', lang)}>
-						{#if activeHour}<strong class="metric-heading">{t('home.weatherNowSr', lang)}</strong>{/if}
-						<div class="metric">
-							<span class="metric-label">{t('home.uvIndex', lang)}</span>
-							<span class="metric-value">{uvToday != null ? Math.round(uvToday) : '—'}</span>
-						</div>
-						<div class="metric">
-							<span class="metric-label">{t('home.humidity', lang)}</span>
-							<span class="metric-value">{payload.current.humidity}%</span>
-						</div>
-						<div class="metric">
-							<span class="metric-label">{t('home.dewPoint', lang)}</span>
-							<span class="metric-value">
-								{payload.current.dewPoint != null ? formatTemp(payload.current.dewPoint) : '—'}
-							</span>
-						</div>
-						<div class="metric">
-							<span class="metric-label">{t('home.airQuality', lang)}</span>
-							<span class="metric-value">{aqi != null ? Math.round(aqi) : '—'}</span>
-						</div>
-					</div>
+				{:else if secId === 'pressure' && !isExpired}
+					<PressureCard current={payload.current} hourly={payload.hourly} {lang} />
 				{:else if secId === 'hourlyRail'}
 					{#if !isExpired && railHours.length > 0}
 						<div class="card rail">
@@ -840,7 +818,6 @@
 		font-weight: 500;
 		margin-top: 24px;
 	}
-	.metric-heading { grid-column: 1 / -1; padding: 10px 16px; background: var(--bg-card); }
 	h2 {
 		font-size: 1.0625rem;
 		letter-spacing: -.018em;
@@ -935,12 +912,12 @@
 			gap: 16px;
 		}
 		.home > :global(*) { grid-column: 1 / -1; }
-		.home .hero:has(+ .precip + .rail), .home .daily:has(+ :global(.chart-card + .metrics)) {
+		.home .hero:has(+ .precip + .rail), .home .daily:has(+ :global(.chart-card + .pressure-card)) {
 			grid-column: 1;
 			grid-row: span 2;
 		}
 		.hero + .precip:has(+ .rail), .hero + .precip + .rail,
-		.daily + :global(.chart-card:has(+ .metrics)), .daily + :global(.chart-card + .metrics) {
+		.daily + :global(.chart-card:has(+ .pressure-card)), .daily + :global(.chart-card + .pressure-card) {
 			grid-column: 2;
 		}
 		.home :global(.air-quality-card:has(+ .astronomy-card)),
@@ -989,34 +966,6 @@
 	.precip-text {
 		font-size: 1rem;
 		margin-top: 2px;
-	}
-
-	/* ---------- weather details metrics ---------- */
-	.metrics {
-		display: grid;
-		grid-template-columns: repeat(2, 1fr);
-		gap: 1px;
-		padding: 0;
-		overflow: hidden;
-		background: var(--divider);
-	}
-
-	.metric {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: var(--space-3) var(--space-4);
-		background: var(--bg-card);
-	}
-
-	.metric-label {
-		font-size: 13px;
-		color: var(--text-secondary);
-	}
-
-	.metric-value {
-		font-size: 1.6rem;
-		font-weight: 600;
 	}
 
 	/* ---------- hourly rail ---------- */

@@ -78,8 +78,21 @@ export interface Translations {
 		metricsTitle: string;
 		uvIndex: string;
 		humidity: string;
+		humidityValue: string;
 		dewPoint: string;
 		airQuality: string;
+		pressureTitle: string;
+		pressureRising: string;
+		pressureFalling: string;
+		pressureSteady: string;
+		pressureChange6h: string;
+		pressureNo6hData: string;
+		pressureNoHistory: string;
+		pressureStandardRef: string;
+		pressureChartAria: string;
+		pressureChartAriaWithTrend: string;
+		pressureNow: string;
+		pressure24hAgo: string;
 		minShort: string;
 		maxShort: string;
 		weeklyScaleHint: string;
@@ -109,6 +122,8 @@ export interface Translations {
 		calm: string;
 		directionUnknown: string;
 		extendedAccuracyNote: string;
+		uvMax: string;
+		uvMaxSr: string;
 	};
 	favorites: {
 		title: string;
@@ -332,7 +347,7 @@ export interface Translations {
 		precipHeuristic: string;
 		hourlyRail: string;
 		precipChart: string;
-		metrics: string;
+		pressure: string;
 		airQuality: string;
 		astronomy: string;
 		marine: string;
@@ -482,8 +497,21 @@ export const translations: Record<Language, Translations> = {
 			metricsTitle: 'Weather details',
 			uvIndex: 'UV index',
 			humidity: 'Humidity',
+			humidityValue: 'Humidity {humidity}',
 			dewPoint: 'Dew point',
 			airQuality: 'Air quality',
+			pressureTitle: 'Pressure',
+			pressureRising: 'Rising',
+			pressureFalling: 'Falling',
+			pressureSteady: 'Steady',
+			pressureChange6h: '{delta} in 6h',
+			pressureNo6hData: 'No reading 6h ago',
+			pressureNoHistory: '24-hour pressure history is not available yet.',
+			pressureStandardRef: 'Standard: {value}',
+			pressureChartAria: 'Sea-level pressure over the last 24 hours. Current: {current}. Standard reference: {standard}.',
+			pressureChartAriaWithTrend: 'Sea-level pressure over the last 24 hours. Current: {current}. {trend}, {delta} in 6 hours. Standard reference: {standard}.',
+			pressureNow: 'Now',
+			pressure24hAgo: '24h ago',
 			minShort: 'Min.',
 			maxShort: 'Max.',
 			weeklyScaleHint: 'Shared temperature scale for the week: {min} to {max}. Bar position shows how warm or cool a day is, and length shows the daily range.'
@@ -512,7 +540,9 @@ export const translations: Record<Language, Translations> = {
 			noData: 'No data',
 			calm: 'Calm',
 			directionUnknown: 'Direction unavailable',
-			extendedAccuracyNote: 'Lower accuracy beyond day 10'
+			extendedAccuracyNote: 'Lower accuracy beyond day 10',
+			uvMax: 'Max UV {value}',
+			uvMaxSr: 'Daily maximum UV index: {value}'
 		},
 		favorites: {
 			title: 'Favorites',
@@ -736,7 +766,7 @@ export const translations: Record<Language, Translations> = {
 			precipHeuristic: 'Precipitation in the next 2 hours',
 			hourlyRail: 'Hourly forecast',
 			precipChart: '24-hour precipitation chart',
-			metrics: 'Weather details',
+			pressure: 'Pressure',
 			airQuality: 'Air quality & Pollen',
 			astronomy: 'Sun & Moon',
 			marine: 'Water temperature',
@@ -884,8 +914,21 @@ export const translations: Record<Language, Translations> = {
 			metricsTitle: 'Подробно о погоде',
 			uvIndex: 'УФ-индекс',
 			humidity: 'Влажность',
+			humidityValue: 'Влажность {humidity}',
 			dewPoint: 'Точка росы',
 			airQuality: 'Качество воздуха',
+			pressureTitle: 'Давление',
+			pressureRising: 'Растёт',
+			pressureFalling: 'Падает',
+			pressureSteady: 'Без изменений',
+			pressureChange6h: '{delta} за 6 ч',
+			pressureNo6hData: 'Нет данных 6 ч назад',
+			pressureNoHistory: 'История давления за 24 часа пока недоступна.',
+			pressureStandardRef: 'Стандарт: {value}',
+			pressureChartAria: 'Давление на уровне моря за последние 24 часа. Сейчас: {current}. Стандартный ориентир: {standard}.',
+			pressureChartAriaWithTrend: 'Давление на уровне моря за последние 24 часа. Сейчас: {current}. {trend}, {delta} за 6 часов. Стандартный ориентир: {standard}.',
+			pressureNow: 'Сейчас',
+			pressure24hAgo: '24 ч назад',
 			minShort: 'Мин.',
 			maxShort: 'Макс.',
 			weeklyScaleHint: 'Общая шкала температур на неделю: от {min} до {max}. Положение полосы показывает, насколько день теплее или холоднее остальных, а длина — суточный перепад.'
@@ -914,7 +957,9 @@ export const translations: Record<Language, Translations> = {
 			noData: 'Нет данных',
 			calm: 'Штиль',
 			directionUnknown: 'Направление неизвестно',
-			extendedAccuracyNote: 'Дальше 10-го дня точность прогноза ниже'
+			extendedAccuracyNote: 'Дальше 10-го дня точность прогноза ниже',
+			uvMax: 'Макс. УФ {value}',
+			uvMaxSr: 'Дневной максимум УФ-индекса: {value}'
 		},
 		favorites: {
 			title: 'Избранное',
@@ -1138,7 +1183,7 @@ export const translations: Record<Language, Translations> = {
 			precipHeuristic: 'Осадки в ближайшие 2 часа',
 			hourlyRail: 'Почасовой прогноз',
 			precipChart: 'График осадков на 24 часа',
-			metrics: 'Параметры погоды',
+			pressure: 'Давление',
 			airQuality: 'Качество воздуха и пыльца',
 			astronomy: 'Солнце и Луна',
 			marine: 'Температура воды',

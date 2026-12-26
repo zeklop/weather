@@ -102,7 +102,8 @@ describe('normalizeForecast', () => {
 			precipitationProbability: 30,
 			precipitation: 0,
 			windSpeed: 4.2,
-			windDirection: 220
+			windDirection: 220,
+			pressureHpa: 1007.2
 		});
 		expect(payload.hourly[1].temperature).toBe(24.6);
 		expect(payload.hourly[2].time).toBe('2026-08-20T14:00');
@@ -287,6 +288,67 @@ describe('normalizeForecast', () => {
 		expect(payload.daily[15].date).toBe('2026-08-16');
 	});
 
+	it('keeps daily alignment and preserves hourly pressure when 24 past hours are included', async () => {
+		const { getHourStartIdx } = await import('../../weather/now');
+		const startMs = new Date('2026-12-25T13:00:00Z').getTime();
+		const hourlyTimes = Array.from({ length: 24 + 16 * 24 }, (_, idx) =>
+			new Date(startMs + idx * 3600_000).toISOString().slice(0, 16)
+		);
+		const dailyTimes = Array.from({ length: 16 }, (_, idx) =>
+			new Date(new Date('2026-12-26T00:00:00Z').getTime() + idx * 86400_000)
+				.toISOString()
+				.slice(0, 10)
+		);
+		const ams = {
+			...RAW,
+			timezone: 'Europe/Amsterdam',
+			current: {
+				...RAW.current,
+				time: '2026-12-26T13:45',
+				pressure_msl: 1021.2,
+				relative_humidity_2m: 86
+			},
+			hourly: {
+				time: hourlyTimes,
+				temperature_2m: hourlyTimes.map((_, i) => (i >= hourlyTimes.length - 25 ? null : 5)),
+				apparent_temperature: hourlyTimes.map((_, i) => (i >= hourlyTimes.length - 25 ? null : 3)),
+				precipitation_probability: hourlyTimes.map(() => 10),
+				precipitation: hourlyTimes.map((_, i) => (i >= hourlyTimes.length - 25 ? null : 0)),
+				weather_code: hourlyTimes.map((_, i) => (i >= hourlyTimes.length - 25 ? null : 3)),
+				pressure_msl: hourlyTimes.map((_, i) => (i >= hourlyTimes.length - 25 ? null : 1026 - i * 0.2)),
+				wind_speed_10m: hourlyTimes.map((_, i) => (i >= hourlyTimes.length - 25 ? null : 4)),
+				wind_direction_10m: hourlyTimes.map(() => 220)
+			},
+			daily: {
+				time: dailyTimes,
+				weather_code: dailyTimes.map(() => 3),
+				temperature_2m_max: dailyTimes.map(() => 7),
+				temperature_2m_min: dailyTimes.map(() => 2),
+				apparent_temperature_max: dailyTimes.map(() => 5),
+				apparent_temperature_min: dailyTimes.map(() => 0),
+				sunrise: dailyTimes.map((d) => `${d}T08:48`),
+				sunset: dailyTimes.map((d) => `${d}T16:30`),
+				uv_index_max: dailyTimes.map(() => 0.9),
+				precipitation_sum: dailyTimes.map(() => 0),
+				precipitation_probability_max: dailyTimes.map(() => 10),
+				wind_speed_10m_max: dailyTimes.map(() => 6),
+				wind_gusts_10m_max: dailyTimes.map(() => 11)
+			}
+		};
+
+		const payload = normalizeForecast(ams);
+		const nowIdx = getHourStartIdx(
+			payload.hourly.map((h) => h.time),
+			'2026-12-26T13:45'
+		);
+		expect(nowIdx).toBe(24);
+		expect(payload.hourly[nowIdx].time).toBe('2026-12-26T13:00');
+		expect(payload.hourly.slice(nowIdx, nowIdx + 48)).toHaveLength(48);
+		expect(payload.daily[0].date).toBe('2026-12-26');
+		expect(payload.daily).toHaveLength(16);
+		expect(payload.hourly[nowIdx - 6].pressureHpa).toBeCloseTo(1026 - 18 * 0.2, 5);
+	});
+
 	it('throws malformed when all hourly or daily entries are unusable', () => {
 		const emptyHourly = {
 			...RAW,
@@ -354,18 +416,18 @@ describe('getForecast', () => {
 		expect(url.searchParams.get('latitude')).toBe('55.7558');
 		expect(url.searchParams.get('longitude')).toBe('37.6173');
 		expect(url.searchParams.get('timezone')).toBe('auto');
+		expect(url.searchParams.get('past_hours')).toBe('24');
 		expect(url.searchParams.get('forecast_days')).toBe('16');
 		expect(url.searchParams.get('wind_speed_unit')).toBe('ms');
 		expect(url.searchParams.get('current')).toContain('temperature_2m');
 		expect(url.searchParams.get('current')).toContain('wind_gusts_10m');
 		expect(url.searchParams.get('current')).toContain('relative_humidity_2m');
 		expect(url.searchParams.get('hourly')).toBe(
-			'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m'
+			'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m'
 		);
 		for (const field of [
 			'cloud_cover',
 			'visibility',
-			'pressure_msl',
 			'relative_humidity_2m',
 			'wind_gusts_10m'
 		]) {

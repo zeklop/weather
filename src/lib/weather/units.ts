@@ -106,6 +106,14 @@ export function formatWindSpeed(ms: number, lang: Language = 'en'): string {
 	return `${ms.toFixed(1)} m/s`;
 }
 
+export const STANDARD_PRESSURE_HPA = 760 / 0.750061683;
+
+export function pressureUnitLabel(lang: Language = 'en'): string {
+	if (activeUnits.pressure === 'inhg') return 'inHg';
+	if (activeUnits.pressure === 'hpa') return lang === 'ru' ? 'гПа' : 'hPa';
+	return lang === 'ru' ? 'мм рт. ст.' : 'mmHg';
+}
+
 export function formatMmhg(mmhg: number, lang: Language = 'en'): string {
 	const rounded = Math.round(mmhg);
 	return lang === 'ru' ? `${rounded} мм рт. ст.` : `${rounded} mmHg`;
@@ -119,6 +127,23 @@ export function formatPressure(hpa: number, lang: Language = 'en'): string {
 		return `${Math.round(hpa)} ${lang === 'ru' ? 'гПа' : 'hPa'}`;
 	}
 	return formatMmhg(hpaToMmhg(hpa), lang);
+}
+
+export function formatPressureDelta(deltaHpa: number, lang: Language = 'en'): string {
+	const unit = pressureUnitLabel(lang);
+	if (activeUnits.pressure === 'inhg') {
+		const rounded = Math.round(hpaToInhg(deltaHpa) * 100) / 100;
+		if (rounded === 0) return `0.00 ${unit}`;
+		const sign = rounded > 0 ? '+' : MINUS;
+		return `${sign}${Math.abs(rounded).toFixed(2)} ${unit}`;
+	}
+	const raw = activeUnits.pressure === 'hpa' ? deltaHpa : hpaToMmhg(deltaHpa);
+	const rounded = Math.round(raw * 10) / 10;
+	if (rounded === 0) return `0 ${unit}`;
+	const sign = rounded > 0 ? '+' : MINUS;
+	const formatted =
+		Math.abs(rounded) % 1 === 0 ? Math.abs(rounded).toFixed(0) : Math.abs(rounded).toFixed(1);
+	return `${sign}${lang === 'ru' ? formatted.replace('.', ',') : formatted} ${unit}`;
 }
 
 export function formatPrecipMm(mm: number, lang: Language = 'en'): string {

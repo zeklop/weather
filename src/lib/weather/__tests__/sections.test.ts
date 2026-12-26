@@ -15,8 +15,8 @@ describe('sections metadata & normalization', () => {
 		expect(normalizeSectionOrder({})).toEqual(DEFAULT_SECTION_ORDER);
 	});
 
-	it('preserves user custom order while keeping hero and alerts locked at top', () => {
-		const custom: SectionId[] = [
+	it('preserves user custom order while migrating legacy metrics to pressure in place', () => {
+		const custom = [
 			'astronomy',
 			'hourlyRail',
 			'hero', // user tried to put hero in 3rd place
@@ -28,39 +28,47 @@ describe('sections metadata & normalization', () => {
 		expect(normalized[1]).toBe('alerts');
 		expect(normalized[2]).toBe('astronomy');
 		expect(normalized[3]).toBe('hourlyRail');
-		expect(normalized[4]).toBe('metrics');
+		expect(normalized[4]).toBe('pressure');
+		expect(normalized).not.toContain('metrics');
 		// Missing sections are appended
 		expect(normalized).toContain('dailyForecast');
 		expect(normalized).toContain('airQuality');
 		expect(normalized.length).toBe(DEFAULT_SECTION_ORDER.length);
 	});
 
-	it('strips invalid/unknown IDs and duplicates', () => {
-		const raw = ['astronomy', 'unknownSection', 'astronomy', 'metrics', 123, null];
+	it('strips invalid/unknown IDs and duplicates including metrics when pressure is explicit', () => {
+		const raw = ['astronomy', 'unknownSection', 'astronomy', 'metrics', 'pressure', 123, null];
 		const normalized = normalizeSectionOrder(raw);
 		expect(normalized[0]).toBe('hero');
 		expect(normalized[1]).toBe('alerts');
 		expect(normalized[2]).toBe('astronomy');
-		expect(normalized[3]).toBe('metrics');
+		expect(normalized[3]).toBe('pressure');
 		expect(normalized).not.toContain('unknownSection');
+		expect(normalized).not.toContain('metrics');
 		expect(new Set(normalized).size).toBe(DEFAULT_SECTION_ORDER.length);
 	});
 
-	it('normalizes visible sections record and enforces locked sections', () => {
+	it('normalizes visible sections record, enforces locked sections, and inherits legacy metrics visibility', () => {
 		expect(normalizeVisibleSections(null)).toEqual(DEFAULT_VISIBLE_SECTIONS);
 		expect(normalizeVisibleSections(undefined)).toEqual(DEFAULT_VISIBLE_SECTIONS);
 
-		const custom = {
+		const hiddenLegacy = {
 			hero: false, // locked
 			alerts: false, // locked
 			astronomy: false,
-			metrics: true
+			metrics: false
 		};
-		const normalized = normalizeVisibleSections(custom);
-		expect(normalized.hero).toBe(true);
-		expect(normalized.alerts).toBe(true);
-		expect(normalized.astronomy).toBe(false);
-		expect(normalized.metrics).toBe(true);
-		expect(normalized.hourlyRail).toBe(true); // default
+		const normalizedHidden = normalizeVisibleSections(hiddenLegacy);
+		expect(normalizedHidden.hero).toBe(true);
+		expect(normalizedHidden.alerts).toBe(true);
+		expect(normalizedHidden.astronomy).toBe(false);
+		expect(normalizedHidden.pressure).toBe(false);
+		expect(normalizedHidden.hourlyRail).toBe(true); // default
+
+		const explicitPressure = {
+			metrics: false,
+			pressure: true
+		};
+		expect(normalizeVisibleSections(explicitPressure).pressure).toBe(true);
 	});
 });

@@ -183,6 +183,40 @@ describe('formatPressure & formatMmhg', () => {
 	});
 });
 
+describe('formatPressureDelta & standard pressure', async () => {
+	const { formatPressureDelta, pressureUnitLabel, STANDARD_PRESSURE_HPA } = await import('../units');
+
+	it('defines exact 760 mmHg standard sea-level pressure', () => {
+		configureUnits({ pressure: 'mmhg' });
+		expect(formatPressure(STANDARD_PRESSURE_HPA, 'en')).toBe('760 mmHg');
+		expect(formatPressure(STANDARD_PRESSURE_HPA, 'ru')).toBe('760 мм рт. ст.');
+		configureUnits({ pressure: 'hpa' });
+		expect(formatPressure(STANDARD_PRESSURE_HPA, 'en')).toBe('1013 hPa');
+		configureUnits({ pressure: 'inhg' });
+		expect(formatPressure(STANDARD_PRESSURE_HPA, 'en')).toBe('29.92 inHg');
+	});
+
+	it('formats positive, negative, and zero deltas in all pressure units', () => {
+		configureUnits({ pressure: 'mmhg' });
+		expect(pressureUnitLabel('ru')).toBe('мм рт. ст.');
+		expect(formatPressureDelta(2, 'en')).toBe('+1.5 mmHg');
+		expect(formatPressureDelta(-2, 'ru')).toBe('−1,5 мм рт. ст.');
+		expect(formatPressureDelta(0, 'ru')).toBe('0 мм рт. ст.');
+
+		configureUnits({ pressure: 'hpa' });
+		expect(pressureUnitLabel('en')).toBe('hPa');
+		expect(formatPressureDelta(3.4, 'en')).toBe('+3.4 hPa');
+		expect(formatPressureDelta(-3.4, 'ru')).toBe('−3,4 гПа');
+		expect(formatPressureDelta(0, 'en')).toBe('0 hPa');
+
+		configureUnits({ pressure: 'inhg' });
+		expect(pressureUnitLabel('ru')).toBe('inHg');
+		expect(formatPressureDelta(3.4, 'en')).toBe('+0.10 inHg');
+		expect(formatPressureDelta(-3.4, 'ru')).toBe('−0.10 inHg');
+		expect(formatPressureDelta(0, 'en')).toBe('0.00 inHg');
+	});
+});
+
 describe('formatPrecipMm', () => {
 	it('formats in English by default with mm unit and dot decimal', () => {
 		expect(formatPrecipMm(0)).toBe('0 mm');

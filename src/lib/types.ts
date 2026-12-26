@@ -32,6 +32,7 @@ export type HourForecast = {
 	precipitation: number;
 	windSpeed: number;
 	windDirection: number | null;
+	pressureHpa?: number | null; // optional: absent in payloads cached before Stage 4
 };
 
 export type DayForecast = {

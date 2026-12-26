@@ -85,7 +85,7 @@ function makeDaily(count: number, startDate = '2026-12-26') {
 			windGustMax: 10,
 			sunrise: null,
 			sunset: null,
-			uvIndexMax: null
+			uvIndexMax: null as number | null
 		};
 	});
 }
@@ -321,6 +321,36 @@ describe('wind direction arrows and units (F4)', () => {
 			expect(enHtml).toContain('aria-label="10.1 mph, Southwest, 211°"');
 			expect(enHtml).toContain('Calm');
 			expect(enHtml).toContain('Direction unavailable');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('renders daily uvIndexMax with explicit maximum label and omits null values', () => {
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(new Date('2026-12-26T12:15:00Z'));
+			page.url = new URL('https://example.org/weather/forecast/?view=daily');
+			const daily = makeDaily(3);
+			daily[0].uvIndexMax = 0.9;
+			daily[1].uvIndexMax = 5.4;
+			daily[2].uvIndexMax = null;
+			store.payload = {
+				...(store.payload as Record<string, unknown>),
+				daily
+			};
+
+			settings.language = 'ru';
+			const ruHtml = render(ForecastPage).html;
+			expect(ruHtml).toContain('Макс. УФ 0,9');
+			expect(ruHtml).toContain('Макс. УФ 5');
+			expect(ruHtml).toContain('Дневной максимум УФ-индекса: 5');
+
+			settings.language = 'en';
+			const enHtml = render(ForecastPage).html;
+			expect(enHtml).toContain('Max UV 0.9');
+			expect(enHtml).toContain('Max UV 5');
+			expect(enHtml).toContain('Daily maximum UV index: 5');
 		} finally {
 			vi.useRealTimers();
 		}

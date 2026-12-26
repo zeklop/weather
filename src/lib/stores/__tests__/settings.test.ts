@@ -347,12 +347,66 @@ describe('createSettingsStore', () => {
 			expect(store.visibleSections.astronomy).toBe(true);
 		});
 
+		it('migrates legacy metrics order and hidden state to pressure without resetting other preferences', () => {
+			const storage = makeMemoryStorage();
+			storage.setItem(
+				STORAGE_KEY,
+				JSON.stringify({
+					schemaVersion: 1,
+					theme: 'dark',
+					language: 'ru',
+					tempUnit: 'fahrenheit',
+					pressureUnit: 'hpa',
+					windUnit: 'mph',
+					precipUnit: 'in',
+					lastUpdated: 123456,
+					alertsEnabled: true,
+					precipitationAlerts: false,
+					severeAlerts: true,
+					freezeAlerts: false,
+					quietHoursEnabled: false,
+					badgeEnabled: false,
+					sectionOrder: ['hero', 'alerts', 'metrics', 'hourlyRail', 'astronomy'],
+					visibleSections: {
+						hero: true,
+						alerts: true,
+						metrics: false,
+						airQuality: false,
+						astronomy: true
+					}
+				})
+			);
+
+			const store = createSettingsStore(storage);
+			expect(store.sectionOrder[2]).toBe('pressure');
+			expect(store.sectionOrder).not.toContain('metrics');
+			expect(store.visibleSections.pressure).toBe(false);
+			expect(store.visibleSections.airQuality).toBe(false);
+			expect(store.theme).toBe('dark');
+			expect(store.language).toBe('ru');
+			expect(store.tempUnit).toBe('fahrenheit');
+			expect(store.pressureUnit).toBe('hpa');
+			expect(store.windUnit).toBe('mph');
+			expect(store.precipUnit).toBe('in');
+			expect(store.alertsEnabled).toBe(true);
+			expect(store.quietHoursEnabled).toBe(false);
+
+			// Saving any unrelated preference persists migrated schema and survives reload.
+			store.setSectionVisible('astronomy', false);
+			const reloaded = createSettingsStore(storage);
+			expect(reloaded.sectionOrder[2]).toBe('pressure');
+			expect(reloaded.visibleSections.pressure).toBe(false);
+			expect(reloaded.visibleSections.airQuality).toBe(false);
+			expect(reloaded.visibleSections.astronomy).toBe(false);
+			expect(reloaded.theme).toBe('dark');
+		});
+
 		it('resetSections restores defaults', () => {
 			const storage = makeMemoryStorage();
 			const store = createSettingsStore(storage);
 
 			store.setSectionVisible('astronomy', false);
-			store.moveSection('metrics', 'up');
+			store.moveSection('pressure', 'up');
 
 			store.resetSections();
 			expect(store.visibleSections.astronomy).toBe(true);

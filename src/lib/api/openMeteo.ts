@@ -14,7 +14,7 @@ const CURRENT_FIELDS =
 	'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m';
 
 const HOURLY_FIELDS =
-	'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m';
+	'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m';
 
 const DAILY_FIELDS =
 	'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max';
@@ -127,6 +127,8 @@ function normalizeHourly(block: JsonObject): HourForecast[] {
 	const precipitation = requireNumbersOrNull(block, 'precipitation', length);
 	const windSpeed = requireNumbersOrNull(block, 'wind_speed_10m', length);
 	const windDirection = requireNumbersOrNull(block, 'wind_direction_10m', length);
+	const pressureMsl =
+		block['pressure_msl'] != null ? requireNumbersOrNull(block, 'pressure_msl', length) : null;
 
 	const rows: HourForecast[] = [];
 	for (let i = 0; i < length; i++) {
@@ -139,7 +141,7 @@ function normalizeHourly(block: JsonObject): HourForecast[] {
 		if (temp === null || apparent === null || code === null || precip === null || wind === null) {
 			continue;
 		}
-		rows.push({
+		const row: HourForecast = {
 			time: time[i],
 			temperature: temp,
 			apparentTemperature: apparent,
@@ -148,7 +150,11 @@ function normalizeHourly(block: JsonObject): HourForecast[] {
 			precipitation: precip,
 			windSpeed: wind,
 			windDirection: windDirection[i]
-		});
+		};
+		if (pressureMsl !== null) {
+			row.pressureHpa = pressureMsl[i];
+		}
+		rows.push(row);
 	}
 	if (rows.length === 0) throw malformed('hourly has no usable entries');
 	return rows;
@@ -230,6 +236,7 @@ export async function getForecast(location: Location): Promise<ForecastPayload> 
 		hourly: HOURLY_FIELDS,
 		daily: DAILY_FIELDS,
 		timezone: 'auto',
+		past_hours: '24',
 		forecast_days: '16',
 		wind_speed_unit: 'ms'
 	});
