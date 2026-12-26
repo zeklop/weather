@@ -219,6 +219,7 @@ export interface Translations {
 		perHour: string;
 		radarUnavailable: string;
 		recheckRadar: string;
+		checkingRadar: string;
 		past: string;
 		now: string;
 		forecast: string;
@@ -641,6 +642,7 @@ export const translations: Record<Language, Translations> = {
 			perHour: 'mm/h',
 			radarUnavailable: 'Radar data currently unavailable',
 			recheckRadar: 'Check radar',
+			checkingRadar: 'Checking radar…',
 			past: 'Past',
 			now: 'Now',
 			forecast: 'Forecast',
@@ -1061,6 +1063,7 @@ export const translations: Record<Language, Translations> = {
 			perHour: 'мм/ч',
 			radarUnavailable: 'Данные радара временно недоступны',
 			recheckRadar: 'Проверить радар',
+			checkingRadar: 'Проверяем радар…',
 			past: 'Прошедшие',
 			now: 'Сейчас',
 			forecast: 'Прогноз',

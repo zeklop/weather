@@ -47,6 +47,7 @@
 	] as const;
 	let forecast = $state(false);
 	let coverageState = $state<RadarCoverage>('unknown');
+	let checkingCoverage = $state(false);
 	let autoZoomedForForecast = false;
 	const cityZoom = $derived(forecast ? 5 : 8);
 	const layerName = $derived(t(forecast ? 'map.precipForecast' : 'map.radar', lang));
@@ -415,10 +416,16 @@
 		});
 	}
 
+	function recheckRadar() {
+		if (checkingCoverage) return;
+		void loadPrecipitationForCity(location.current);
+	}
+
 	async function loadPrecipitationForCity(city: typeof location.current) {
 		if (!ready || destroyed) return;
 		const token = ++cityToken;
 		loadingFrames = true;
+		checkingCoverage = true;
 		overlayError = false;
 		frameTimedOut = false;
 		try {
@@ -450,6 +457,11 @@
 			await loadFrames(token);
 		} catch {
 			if (!destroyed && token === cityToken) failOverlay();
+		} finally {
+			if (!destroyed && token === cityToken) {
+				checkingCoverage = false;
+				loadingFrames = false;
+			}
 		}
 	}
 
@@ -682,8 +694,8 @@
 <div class="map-view">
 	<h1 class="map-title">
 		{layerType === 'precipitation' ? layerName : t('map.standard', lang)}
-		{#if (baseLoading && !baseError) || (frameLoading && !overlayError && !frameTimedOut && layerType === 'precipitation')}
-			<span class="spinner" role="status" aria-label={t(frameLoading ? 'map.loadingFrame' : 'map.loadingMap', lang)}></span>
+		{#if (baseLoading && !baseError) || checkingCoverage || (frameLoading && !overlayError && !frameTimedOut && layerType === 'precipitation')}
+			<span class="spinner" role="status" aria-label={t(checkingCoverage ? 'map.checkingRadar' : frameLoading ? 'map.loadingFrame' : 'map.loadingMap', lang)}></span>
 		{/if}
 	</h1>
 
@@ -917,10 +929,20 @@
 								<button
 									class="coverage-retry-btn"
 									type="button"
-									onclick={() => void loadPrecipitationForCity(location.current)}
+									disabled={checkingCoverage}
+									aria-busy={checkingCoverage}
+									onclick={recheckRadar}
 								>
-									{t('map.recheckRadar', lang)}
+									{#if checkingCoverage}
+										<span class="spinner btn-spinner" aria-hidden="true"></span>
+										<span>{t('map.checkingRadar', lang)}</span>
+									{:else}
+										{t('map.recheckRadar', lang)}
+									{/if}
 								</button>
+								{#if checkingCoverage}
+									<span class="sr-only" role="status">{t('map.checkingRadar', lang)}</span>
+								{/if}
 							{/if}
 						</span>
 					{/if}
@@ -1239,6 +1261,9 @@
 	}
 
 	.coverage-retry-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		border: 1px solid var(--border);
 		border-radius: 999px;
 		background: var(--surface-control);
@@ -1251,8 +1276,22 @@
 		white-space: nowrap;
 	}
 
-	.coverage-retry-btn:hover {
+	.coverage-retry-btn:hover:not(:disabled) {
 		background: var(--tint);
+	}
+
+	.coverage-retry-btn:disabled {
+		opacity: 0.85;
+		cursor: wait;
+	}
+
+	.btn-spinner {
+		width: 12px;
+		height: 12px;
+		border-width: 2px;
+		border-color: color-mix(in srgb, var(--accent-strong) 25%, transparent);
+		border-top-color: var(--accent-strong);
+		flex-shrink: 0;
 	}
 
 	.status-badge {
