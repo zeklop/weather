@@ -48,10 +48,10 @@ beforeEach(() => {
 
 describe('PressureCard', () => {
 	it.each([
-		{ unit: 'mmhg' as const, lang: 'ru' as const, value: '766 мм рт. ст.', delta: '−3 мм рт. ст. за 6 ч', ref: '760 мм рт. ст.' },
-		{ unit: 'hpa' as const, lang: 'en' as const, value: '1021 hPa', delta: '−4 hPa in 6h', ref: '1013 hPa' },
-		{ unit: 'inhg' as const, lang: 'en' as const, value: '30.15 inHg', delta: '−0.12 inHg in 6h', ref: '29.92 inHg' }
-	])('renders value, trend, 6h delta and standard reference in $unit ($lang)', ({ unit, lang, value, delta, ref }) => {
+		{ unit: 'mmhg' as const, lang: 'ru' as const, value: '766 мм рт. ст.', delta: '−3 мм рт. ст.' },
+		{ unit: 'hpa' as const, lang: 'en' as const, value: '1021 hPa', delta: '−4 hPa' },
+		{ unit: 'inhg' as const, lang: 'en' as const, value: '30.15 inHg', delta: '−0.12 inHg' }
+	])('renders collapsed summary strip with value, trend and 6h delta in $unit ($lang)', ({ unit, lang, value, delta }) => {
 		configureUnits({ pressure: unit });
 		const history = makeHistory('2026-12-26T13:00', Array.from({ length: 25 }, (_, i) => (i === 18 ? 1025 : 1022)));
 		const { html } = render(PressureCard, {
@@ -61,11 +61,12 @@ describe('PressureCard', () => {
 				lang
 			}
 		});
+		expect(html).toContain('aria-expanded="false"');
+		expect(html).toContain('aria-controls="pressure-details"');
 		expect(html).toContain(value);
 		expect(html).toContain(delta);
-		expect(html).toContain(ref);
-		expect(html).toContain('role="img"');
 		expect(html).toContain(lang === 'ru' ? 'Падает' : 'Falling');
+		expect(html).not.toContain('role="img"');
 	});
 
 	it('does not fabricate delta or trend when 6h-ago reading is missing', () => {
@@ -79,12 +80,13 @@ describe('PressureCard', () => {
 				lang: 'ru'
 			}
 		});
-		expect(html).toContain('Нет данных 6 ч назад');
+		expect(html).toContain('aria-expanded="false"');
+		expect(html).toContain('764 мм рт. ст.');
 		expect(html).not.toContain('Без изменений');
 		expect(html).not.toContain('за 6 ч');
 	});
 
-	it('shows fallback text without chart when legacy cache lacks hourly pressure', () => {
+	it('keeps current pressure readable in collapsed state when legacy cache lacks hourly pressure', () => {
 		const { html } = render(PressureCard, {
 			props: {
 				current: makeCurrent(1015),
@@ -103,7 +105,8 @@ describe('PressureCard', () => {
 				lang: 'en'
 			}
 		});
-		expect(html).toContain('24-hour pressure history is not available yet.');
+		expect(html).toContain('aria-expanded="false"');
+		expect(html).toContain('761 mmHg');
 		expect(html).not.toContain('role="img"');
 		expect(html).not.toContain('Steady');
 	});

@@ -81,16 +81,19 @@
 @media (prefers-contrast: more) {
 	:root:root:root {
 		--text-secondary: var(--text-primary);
-		--divider: var(--text-primary);
+		/* Keep dividers softer than text so lists and loading shells never show stark black/white bars. */
+		--divider: #c3d2df;
 		--surface-control: #dce6f0;
 	}
 	:root:root:root[data-theme='dark'] {
+		--divider: #40566b;
 		--surface-control: #24374a;
 	}
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
 	:root:root:root:not([data-theme='light']) {
+		--divider: #40566b;
 		--surface-control: #24374a;
 	}
 }

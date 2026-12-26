@@ -247,15 +247,9 @@
 <h1 class="page-heading">{t('favorites.title', lang)}</h1>
 
 {#if !mounted}
-	<div class="card list" aria-busy="true">
-		{#each [1, 2, 3] as _}
-			<div class="sk-row">
-				<div class="sk sk-block"></div>
-				<div class="sk sk-line w50"></div>
-				<div class="sk sk-line w30"></div>
-			</div>
-		{/each}
-		<span class="sr-only">{t('favorites.loading', lang)}</span>
+	<div class="card loading-shell" aria-busy="true" role="status">
+		<span class="loading-dot" aria-hidden="true"></span>
+		<span>{t('favorites.loading', lang)}</span>
 	</div>
 {:else if list.length === 0}
 	<div class="card state">
@@ -322,7 +316,7 @@
 						{:else if row?.failed}
 							<span class="fav-error">{t('favorites.failedToLoad', lang)}</span>
 						{:else}
-							<span class="sk sk-temp"></span>
+							<span class="fav-loading" aria-label={t('home.loading', lang)}>…</span>
 						{/if}
 					</span>
 				</button>
@@ -618,57 +612,42 @@
 		opacity: 0.85;
 	}
 
-	/* ---------- skeleton ---------- */
-	.sk {
-		background: var(--divider);
-		border-radius: 8px;
-		animation: sk-pulse 1.2s ease-in-out infinite;
-	}
-
-	@keyframes sk-pulse {
-		0%,
-		100% {
-			opacity: 1;
-		}
-		50% {
-			opacity: 0.45;
-		}
-	}
-
-	.sk-row {
+	/* ---------- loading shell ---------- */
+	.loading-shell {
 		display: flex;
 		align-items: center;
+		justify-content: center;
 		gap: var(--space-3);
-		min-height: 56px;
-		border-bottom: 1px solid var(--divider);
+		min-height: 120px;
+		padding: var(--space-5);
+		color: var(--text-secondary);
+		font-size: 15px;
+		font-weight: 500;
 	}
 
-	.sk-row:last-child {
-		border-bottom: none;
-	}
-
-	.sk-block {
-		width: 26px;
-		height: 26px;
+	.loading-dot {
+		width: 8px;
+		height: 8px;
 		border-radius: 50%;
-		flex-shrink: 0;
+		background: var(--accent-strong);
+		opacity: 0.7;
+		animation: loading-pulse 1.4s ease-in-out infinite;
 	}
 
-	.sk-line {
-		height: 14px;
+	.fav-loading {
+		font-size: 18px;
+		color: var(--text-secondary);
+		animation: loading-pulse 1.4s ease-in-out infinite;
 	}
 
-	.w30 {
-		width: 30%;
-	}
-
-	.w50 {
-		width: 50%;
-	}
-
-	.sk-temp {
-		width: 44px;
-		height: 14px;
+	@keyframes loading-pulse {
+		0%,
+		100% {
+			opacity: 0.85;
+		}
+		50% {
+			opacity: 0.3;
+		}
 	}
 
 	@media (max-width: 480px) {

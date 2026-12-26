@@ -357,14 +357,9 @@
 				{#if status === 'idle'}
 					<div class="hint">{t('search.minChars', lang)}</div>
 				{:else if status === 'loading'}
-					<div class="list" role="status" aria-label={t('search.dialogAria', lang)} aria-busy="true">
-						{#each [1, 2, 3] as _}
-							<div class="sk-row">
-								<div class="sk sk-block"></div>
-								<div class="sk sk-line w50"></div>
-							</div>
-						{/each}
-						<span class="sr-only">{t('search.searchingSr', lang)}</span>
+					<div class="hint loading-hint" role="status" aria-busy="true">
+						<span class="loading-dot" aria-hidden="true"></span>
+						<span>{t('search.searchingSr', lang)}</span>
 					</div>
 				{:else if status === 'error'}
 					<div class="state">
@@ -641,48 +636,31 @@
 		opacity: 0.85;
 	}
 
-	/* ---------- skeleton ---------- */
-	.sk {
-		background: var(--divider);
-		border-radius: 8px;
-		animation: sk-pulse 1.2s ease-in-out infinite;
-	}
-
-	@keyframes sk-pulse {
-		0%,
-		100% {
-			opacity: 1;
-		}
-		50% {
-			opacity: 0.45;
-		}
-	}
-
-	.sk-row {
+	/* ---------- loading ---------- */
+	.loading-hint {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
-		min-height: 48px;
-		border-bottom: 1px solid var(--divider);
+		justify-content: center;
+		gap: var(--space-2);
 	}
 
-	.sk-row:last-child {
-		border-bottom: none;
-	}
-
-	.sk-block {
-		width: 24px;
-		height: 24px;
+	.loading-dot {
+		width: 7px;
+		height: 7px;
 		border-radius: 50%;
-		flex-shrink: 0;
+		background: var(--accent-strong);
+		opacity: 0.7;
+		animation: loading-pulse 1.4s ease-in-out infinite;
 	}
 
-	.sk-line {
-		height: 14px;
-	}
-
-	.w50 {
-		width: 50%;
+	@keyframes loading-pulse {
+		0%,
+		100% {
+			opacity: 0.85;
+		}
+		50% {
+			opacity: 0.3;
+		}
 	}
 
 	@media (min-width: 640px) {

@@ -920,32 +920,34 @@
 							<span class="status-age">{displayedTime.age}</span>
 						{/if}
 					</span>
-					{#if frameLoading}
-						<small class="status-loading" role="status">{loadingStatusLabel}</small>
-					{:else if forecast}
-						<span class="forecast-meta">
-							<small>{t('map.grid', lang)}</small>
-							{#if coverageState === 'unknown'}
-								<button
-									class="coverage-retry-btn"
-									type="button"
-									disabled={checkingCoverage}
-									aria-busy={checkingCoverage}
-									onclick={recheckRadar}
-								>
+					<div class="player-meta-slot">
+						{#if frameLoading}
+							<small class="status-loading" role="status" title={loadingStatusLabel}>{loadingStatusLabel}</small>
+						{:else if forecast}
+							<span class="forecast-meta">
+								<small>{t('map.grid', lang)}</small>
+								{#if coverageState === 'unknown'}
+									<button
+										class="coverage-retry-btn"
+										type="button"
+										disabled={checkingCoverage}
+										aria-busy={checkingCoverage}
+										onclick={recheckRadar}
+									>
+										{#if checkingCoverage}
+											<span class="spinner btn-spinner" aria-hidden="true"></span>
+											<span>{t('map.checkingRadar', lang)}</span>
+										{:else}
+											{t('map.recheckRadar', lang)}
+										{/if}
+									</button>
 									{#if checkingCoverage}
-										<span class="spinner btn-spinner" aria-hidden="true"></span>
-										<span>{t('map.checkingRadar', lang)}</span>
-									{:else}
-										{t('map.recheckRadar', lang)}
+										<span class="sr-only" role="status">{t('map.checkingRadar', lang)}</span>
 									{/if}
-								</button>
-								{#if checkingCoverage}
-									<span class="sr-only" role="status">{t('map.checkingRadar', lang)}</span>
 								{/if}
-							{/if}
-						</span>
-					{/if}
+							</span>
+						{/if}
+					</div>
 				</div>
 			</div>
 
@@ -1159,16 +1161,18 @@
 
 
 	.player-top {
-		display: flex;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
+		gap: var(--space-2);
+		min-height: 48px;
 	}
 
 	.player-playback {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
+		flex-shrink: 0;
 	}
 
 	.play-btn {
@@ -1243,21 +1247,37 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
+		justify-content: center;
 		gap: 2px;
+		min-width: 0;
+	}
+
+	.player-meta-slot {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		min-height: 22px;
+		max-width: 100%;
+		overflow: hidden;
 	}
 
 	.player-status small {
 		font-size: 11px;
 		color: var(--text-secondary);
-		margin-inline-end: 6px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		max-width: 100%;
 	}
 
 	.forecast-meta {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		flex-wrap: wrap;
 		justify-content: flex-end;
+		max-width: 100%;
+		min-width: 0;
+		flex-wrap: nowrap;
 	}
 
 	.coverage-retry-btn {
@@ -1297,7 +1317,9 @@
 	.status-badge {
 		display: inline-flex;
 		align-items: baseline;
+		justify-content: flex-end;
 		gap: 6px;
+		max-width: 100%;
 		padding: 3px 10px;
 		background: rgba(59, 130, 246, 0.12);
 		color: var(--accent-strong);
@@ -1305,23 +1327,31 @@
 		font-size: 13px;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.status-time {
 		font-size: 15px;
 		font-weight: 700;
 		line-height: 1.2;
+		white-space: nowrap;
 	}
 
 	.status-age {
 		font-size: 12px;
 		font-weight: 500;
 		color: var(--text-secondary);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.status-loading {
 		color: var(--accent-strong);
 		font-weight: 500;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.status-dot {
@@ -1538,8 +1568,11 @@
 		.map-title { left: auto; right: 12px; }
 	}
 	@media (max-width: 360px) {
+		.player-top { gap: 6px; }
 		.player-playback { gap: 2px; }
-		.status-badge { font-size: 12px; padding-inline: 5px; }
+		.status-badge { font-size: 12px; padding-inline: 6px; gap: 4px; }
+		.status-time { font-size: 13px; }
+		.status-age { font-size: 11px; }
 		.map-title { font-size: 14px; padding-inline: 12px; }
 		.map-player-card { left: 6px; right: 6px; padding-inline: 8px; }
 	}

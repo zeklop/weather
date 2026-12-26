@@ -20,6 +20,8 @@
 
 	const settings = getSettingsStore();
 	const lang = $derived(propLang ?? settings.language);
+	let expanded = $state(false);
+	const detailsId = 'pressure-details';
 
 	const width = 360;
 	const height = 132;
@@ -68,121 +70,185 @@
 </script>
 
 <section class="card pressure-card" aria-label={t('home.pressureTitle', lang)}>
-	<div class="pressure-header">
-		<h2 class="pressure-title">{t('home.pressureTitle', lang)}</h2>
-		<span class="pressure-current">{currentLabel}</span>
-	</div>
+	<button
+		type="button"
+		class="pressure-toggle"
+		aria-expanded={expanded}
+		aria-controls={detailsId}
+		onclick={() => (expanded = !expanded)}
+	>
+		<span class="pressure-title">{t('home.pressureTitle', lang)}</span>
+		<span class="pressure-summary">
+			<span class="pressure-current">{currentLabel}</span>
+			{#if trendLabel && deltaLabel}
+				<span class="pressure-trend trend-{summary.trend}" title="{trendLabel} · {t('home.pressureChange6h', lang, { delta: deltaLabel })}">
+					<svg
+						class="trend-icon"
+						viewBox="0 0 16 16"
+						width="14"
+						height="14"
+						aria-hidden="true"
+					>
+						{#if summary.trend === 'rising'}
+							<path d="M3 12 12.5 3.5M12.5 3.5H6.5M12.5 3.5V9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+						{:else if summary.trend === 'falling'}
+							<path d="M3 4 12.5 12.5M12.5 12.5H6.5M12.5 12.5V6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+						{:else}
+							<path d="M2.5 8H13.5M10 4.5 13.5 8 10 11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+						{/if}
+					</svg>
+					<span class="sr-only">{trendLabel} · </span>
+					<span class="pressure-delta">{deltaLabel}</span>
+				</span>
+			{/if}
+		</span>
+		<svg
+			class="pressure-chevron"
+			class:open={expanded}
+			viewBox="0 0 16 16"
+			width="14"
+			height="14"
+			aria-hidden="true"
+		>
+			<path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+		</svg>
+	</button>
 
-	<div class="pressure-meta">
-		{#if trendLabel && deltaLabel}
-			<span class="pressure-trend trend-{summary.trend}">
-				<svg
-					class="trend-icon"
-					viewBox="0 0 16 16"
-					width="14"
-					height="14"
-					aria-hidden="true"
-				>
-					{#if summary.trend === 'rising'}
-						<path d="M3 12 12.5 3.5M12.5 3.5H6.5M12.5 3.5V9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-					{:else if summary.trend === 'falling'}
-						<path d="M3 4 12.5 12.5M12.5 12.5H6.5M12.5 12.5V6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-					{:else}
-						<path d="M2.5 8H13.5M10 4.5 13.5 8 10 11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-					{/if}
-				</svg>
-				<span>{trendLabel}</span>
-				<span class="pressure-sep" aria-hidden="true">·</span>
-				<span class="pressure-delta">{t('home.pressureChange6h', lang, { delta: deltaLabel })}</span>
-			</span>
-		{:else if summary.hasHistory}
-			<span class="pressure-muted">{t('home.pressureNo6hData', lang)}</span>
-		{/if}
-		<span class="pressure-ref">{t('home.pressureStandardRef', lang, { value: standardLabel })}</span>
-	</div>
+	{#if expanded}
+		<div id={detailsId} class="pressure-details">
+			<div class="pressure-meta">
+				{#if trendLabel && deltaLabel}
+					<span class="pressure-trend trend-{summary.trend}">
+						<span>{trendLabel}</span>
+						<span class="pressure-sep" aria-hidden="true">·</span>
+						<span class="pressure-delta">{t('home.pressureChange6h', lang, { delta: deltaLabel })}</span>
+					</span>
+				{:else if summary.hasHistory}
+					<span class="pressure-muted">{t('home.pressureNo6hData', lang)}</span>
+				{/if}
+				<span class="pressure-ref">{t('home.pressureStandardRef', lang, { value: standardLabel })}</span>
+			</div>
 
-	{#if summary.hasHistory}
-		<div class="pressure-chart-wrap">
-			<svg
-				class="pressure-svg"
-				viewBox="0 0 {width} {height}"
-				role="img"
-				aria-label={chartAriaLabel}
-				preserveAspectRatio="xMidYMid meet"
-			>
-				<line
-					class="ref-line"
-					x1={padding.left}
-					x2={width - padding.right}
-					y1={summary.standardY}
-					y2={summary.standardY}
-					stroke-dasharray="4 4"
-				/>
-				<text class="ref-label" x={padding.left} y={standardTextY}>
-					{standardLabel}
-				</text>
+			{#if summary.hasHistory}
+				<div class="pressure-chart-wrap">
+					<svg
+						class="pressure-svg"
+						viewBox="0 0 {width} {height}"
+						role="img"
+						aria-label={chartAriaLabel}
+						preserveAspectRatio="xMidYMid meet"
+					>
+						<line
+							class="ref-line"
+							x1={padding.left}
+							x2={width - padding.right}
+							y1={summary.standardY}
+							y2={summary.standardY}
+							stroke-dasharray="4 4"
+						/>
+						<text class="ref-label" x={padding.left} y={standardTextY}>
+							{standardLabel}
+						</text>
 
-				<line
-					class="now-line"
-					x1={summary.nowX}
-					x2={summary.nowX}
-					y1={padding.top}
-					y2={height - padding.bottom}
-					stroke-dasharray="2 3"
-				/>
+						<line
+							class="now-line"
+							x1={summary.nowX}
+							x2={summary.nowX}
+							y1={padding.top}
+							y2={height - padding.bottom}
+							stroke-dasharray="2 3"
+						/>
 
-				{#each summary.segments as d}
-					<path class="pressure-line" {d} fill="none" />
-				{/each}
+						{#each summary.segments as d}
+							<path class="pressure-line" {d} fill="none" />
+						{/each}
 
-				<circle class="now-dot" cx={summary.nowX} cy={summary.nowY} r="4.5" />
+						<circle class="now-dot" cx={summary.nowX} cy={summary.nowY} r="4.5" />
 
-				<text class="axis-label" x={padding.left} y={height - 6} text-anchor="start">
-					{t('home.pressure24hAgo', lang)}
-				</text>
-				<text class="axis-label" x={width / 2} y={height - 6} text-anchor="middle">
-					{formatHour(summary.windowMidIso)}
-				</text>
-				<text class="axis-label axis-now" x={width - padding.right} y={height - 6} text-anchor="end">
-					{t('home.pressureNow', lang)}
-				</text>
-			</svg>
+						<text class="axis-label" x={padding.left} y={height - 6} text-anchor="start">
+							{t('home.pressure24hAgo', lang)}
+						</text>
+						<text class="axis-label" x={width / 2} y={height - 6} text-anchor="middle">
+							{formatHour(summary.windowMidIso)}
+						</text>
+						<text class="axis-label axis-now" x={width - padding.right} y={height - 6} text-anchor="end">
+							{t('home.pressureNow', lang)}
+						</text>
+					</svg>
+				</div>
+			{:else}
+				<p class="pressure-empty">{t('home.pressureNoHistory', lang)}</p>
+			{/if}
 		</div>
-	{:else}
-		<p class="pressure-empty">{t('home.pressureNoHistory', lang)}</p>
 	{/if}
 </section>
 
 <style>
 	.pressure-card {
-		padding: var(--space-4);
+		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
 		min-width: 0;
+		overflow: hidden;
+		align-self: start;
 	}
 
-	.pressure-header {
+	.pressure-toggle {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--space-3);
-		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		min-height: 58px;
+		padding: 10px var(--space-4);
+		border: none;
+		border-radius: inherit;
+		background: transparent;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
 
 	.pressure-title {
-		margin: 0;
-		font-size: 1.0625rem;
+		font-size: 1rem;
 		font-weight: 600;
 		letter-spacing: -0.018em;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+
+	.pressure-summary {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 4px 10px;
+		flex-wrap: wrap;
+		margin-inline-start: auto;
+		min-width: 0;
 	}
 
 	.pressure-current {
-		font-size: clamp(1.05rem, 4.8vw, 1.35rem);
+		font-size: 1rem;
 		font-weight: 650;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-primary);
 		white-space: nowrap;
+	}
+
+	.pressure-chevron {
+		flex-shrink: 0;
+		color: var(--text-secondary);
+		transition: transform 0.2s ease;
+	}
+
+	.pressure-chevron.open {
+		transform: rotate(180deg);
+	}
+
+	.pressure-details {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: 0 var(--space-4) var(--space-4);
 	}
 
 	.pressure-meta {
@@ -198,10 +264,12 @@
 	.pressure-trend {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
+		gap: 4px;
+		font-size: 13px;
 		font-weight: 500;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-primary);
+		white-space: nowrap;
 	}
 
 	.pressure-trend.trend-rising .trend-icon {

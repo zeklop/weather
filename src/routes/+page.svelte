@@ -299,33 +299,11 @@
 
 {#if !payload && (status === 'idle' || status === 'loading')}
 	<div class="home" aria-busy="true">
-		<div class="hero">
-			<div class="sk sk-temp"></div>
-			<div class="sk sk-line w60"></div>
-			<div class="sk sk-line w40"></div>
-			<div class="sk sk-line w70"></div>
+		<h1 class="sr-only">{t('home.weatherNowSr', lang)}</h1>
+		<div class="card loading-shell" role="status">
+			<span class="loading-dot" aria-hidden="true"></span>
+			<span class="loading-text">{t('home.loading', lang)}</span>
 		</div>
-		<div class="card sk-card">
-			<div class="sk sk-line w80"></div>
-			<div class="sk-rail">
-				{#each [1, 2, 3, 4, 5, 6] as _}
-					<div class="sk-cell">
-						<div class="sk sk-block"></div>
-						<div class="sk sk-block sm"></div>
-					</div>
-				{/each}
-			</div>
-		</div>
-		<div class="card sk-card">
-			<div class="sk sk-line w50"></div>
-			<div class="sk sk-line w70"></div>
-		</div>
-		<div class="card sk-card">
-			<div class="sk sk-line w90"></div>
-			<div class="sk sk-line w60"></div>
-			<div class="sk sk-line w80"></div>
-		</div>
-		<span class="sr-only">{t('home.loading', lang)}</span>
 	</div>
 {:else if !payload && (status === 'error' || status === 'offline')}
 	<div class="home">
@@ -599,82 +577,36 @@
 		min-width: 0;
 	}
 
-	/* ---------- skeleton ---------- */
-	.sk {
-		background: var(--divider);
-		border-radius: 8px;
-		animation: sk-pulse 1.2s ease-in-out infinite;
+	/* ---------- loading shell ---------- */
+	.loading-shell {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-3);
+		min-height: 180px;
+		padding: var(--space-6) var(--space-5);
+		color: var(--text-secondary);
+		font-size: 15px;
+		font-weight: 500;
 	}
 
-	@keyframes sk-pulse {
+	.loading-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--accent-strong);
+		opacity: 0.7;
+		animation: loading-pulse 1.4s ease-in-out infinite;
+	}
+
+	@keyframes loading-pulse {
 		0%,
 		100% {
-			opacity: 1;
+			opacity: 0.85;
 		}
 		50% {
-			opacity: 0.45;
+			opacity: 0.3;
 		}
-	}
-
-	.sk-temp {
-		width: 120px;
-		height: 68px;
-		margin-bottom: var(--space-2);
-	}
-
-	.sk-line {
-		height: 16px;
-		margin-top: var(--space-2);
-	}
-
-	.w40 {
-		width: 40%;
-	}
-	.w50 {
-		width: 50%;
-	}
-	.w60 {
-		width: 60%;
-	}
-	.w70 {
-		width: 70%;
-	}
-	.w80 {
-		width: 80%;
-	}
-	.w90 {
-		width: 90%;
-	}
-
-	.sk-card {
-		overflow: hidden;
-		padding: var(--space-4);
-	}
-
-	.sk-rail {
-		display: flex;
-		gap: var(--space-3);
-		margin-top: var(--space-5);
-	}
-
-	.sk-cell {
-		flex: 0 0 60px;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.sk-block {
-		width: 32px;
-		height: 32px;
-		border-radius: 50%;
-	}
-
-	.sk-block.sm {
-		width: 44px;
-		height: 12px;
-		border-radius: 6px;
 	}
 
 	/* ---------- states ---------- */

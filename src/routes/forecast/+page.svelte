@@ -102,25 +102,11 @@
 
 {#if !payload && (status === 'idle' || status === 'loading')}
 	<div class="forecast" aria-busy="true">
-		<div class="sk sk-line w40"></div>
-		<div class="card sk-card">
-			{#each [1, 2, 3, 4, 5, 6] as _}
-				<div class="sk-row">
-					<div class="sk sk-block"></div>
-					<div class="sk sk-line w30"></div>
-				</div>
-			{/each}
+		<h1 class="page-heading">{t('forecast.title', lang)}</h1>
+		<div class="card loading-shell" role="status">
+			<span class="loading-dot" aria-hidden="true"></span>
+			<span class="loading-text">{t('home.loading', lang)}</span>
 		</div>
-		<div class="sk sk-line w40"></div>
-		<div class="card sk-card">
-			{#each [1, 2, 3, 4, 5] as _}
-				<div class="sk-row">
-					<div class="sk sk-block"></div>
-					<div class="sk sk-line w50"></div>
-				</div>
-			{/each}
-		</div>
-		<span class="sr-only">{t('home.loading', lang)}</span>
 	</div>
 {:else if !payload && (status === 'error' || status === 'offline')}
 	<div class="forecast">
@@ -385,58 +371,37 @@
 		min-width: 0;
 	}
 
-	/* ---------- skeleton ---------- */
-	.sk {
-		background: var(--divider);
-		border-radius: 8px;
-		animation: sk-pulse 1.2s ease-in-out infinite;
-	}
-
-	@keyframes sk-pulse {
-		0%,
-		100% {
-			opacity: 1;
-		}
-		50% {
-			opacity: 0.45;
-		}
-	}
-
-	.sk-line {
-		height: 16px;
-	}
-
-	.w30 {
-		width: 30%;
-	}
-	.w40 {
-		width: 40%;
-	}
-	.w50 {
-		width: 50%;
-	}
-
-	.sk-card {
-		padding: var(--space-2) var(--space-4);
-	}
-
-	.sk-row {
+	/* ---------- loading shell ---------- */
+	.loading-shell {
+		grid-column: 1 / -1;
 		display: flex;
 		align-items: center;
+		justify-content: center;
 		gap: var(--space-3);
-		min-height: 49px;
-		border-bottom: 1px solid var(--divider);
+		min-height: 160px;
+		padding: var(--space-6) var(--space-5);
+		color: var(--text-secondary);
+		font-size: 15px;
+		font-weight: 500;
 	}
 
-	.sk-row:last-child {
-		border-bottom: none;
-	}
-
-	.sk-block {
-		width: 24px;
-		height: 24px;
+	.loading-dot {
+		width: 8px;
+		height: 8px;
 		border-radius: 50%;
-		flex-shrink: 0;
+		background: var(--accent-strong);
+		opacity: 0.7;
+		animation: loading-pulse 1.4s ease-in-out infinite;
+	}
+
+	@keyframes loading-pulse {
+		0%,
+		100% {
+			opacity: 0.85;
+		}
+		50% {
+			opacity: 0.3;
+		}
 	}
 
 	/* ---------- states ---------- */

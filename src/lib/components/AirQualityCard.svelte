@@ -93,10 +93,11 @@
 </script>
 
 {#if effectiveStatus === 'loading'}
-	<div class="air-quality-card loading" data-no-ptr aria-busy="true">
-		<div class="sk sk-title"></div>
-		<div class="sk sk-bar"></div>
-		<span class="sr-only">{t('home.loading', lang)}</span>
+	<div class="air-quality-card loading" data-no-ptr aria-busy="true" role="status">
+		<div class="loading-row">
+			<span class="section-title">{t('airQualityDetails.title', lang)}</span>
+			<span class="loading-note">{t('home.loading', lang)}</span>
+		</div>
 	</div>
 {:else if effectiveStatus === 'error' || effectiveStatus === 'empty' || !hasAnyData || !data}
 	<div class="air-quality-card unavailable" data-no-ptr role="status">
@@ -400,32 +401,29 @@
 	}
 
 	.air-quality-card.loading {
-		padding: var(--space-4);
+		padding: var(--space-3) var(--space-4);
 	}
 
-	.sk {
-		background: var(--surface-control);
-		border-radius: 8px;
-		animation: aq-sk-pulse 1.2s ease-in-out infinite;
+	.loading-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
 	}
 
-	.sk-title {
-		width: 48%;
-		height: 18px;
+	.loading-note {
+		font-size: 0.875rem;
+		color: var(--text-secondary);
+		animation: aq-status-pulse 1.6s ease-in-out infinite;
 	}
 
-	.sk-bar {
-		width: 100%;
-		height: 8px;
-	}
-
-	@keyframes aq-sk-pulse {
+	@keyframes aq-status-pulse {
 		0%,
 		100% {
 			opacity: 1;
 		}
 		50% {
-			opacity: 0.45;
+			opacity: 0.55;
 		}
 	}
 
