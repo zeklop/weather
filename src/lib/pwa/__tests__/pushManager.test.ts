@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
 	urlBase64ToUint8Array,
 	isPushSupported,
+	isSafariIos,
 	isStandalone,
 	getAnonymousInstallId,
 	detectPlatform,
@@ -89,5 +90,110 @@ describe('Client PushManager & PWA Utilities', () => {
 	it('detects platform correctly based on navigator', () => {
 		const platform = detectPlatform();
 		expect(['ios', 'android', 'desktop']).toContain(platform);
+	});
+
+	it.each([
+		[
+			'iPhone Safari',
+			{
+				userAgent:
+					'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+				maxTouchPoints: 5,
+				standalone: false
+			},
+			true
+		],
+		[
+			'iPadOS desktop mode Safari',
+			{
+				userAgent:
+					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+				maxTouchPoints: 5,
+				standalone: false
+			},
+			true
+		],
+		[
+			'iPad classic UA Safari',
+			{
+				userAgent:
+					'Mozilla/5.0 (iPad; CPU OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1',
+				maxTouchPoints: 5,
+				standalone: false
+			},
+			true
+		],
+		[
+			'macOS Chromium with touch (maxTouchPoints=1)',
+			{
+				userAgent:
+					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36',
+				maxTouchPoints: 1,
+				standalone: undefined
+			},
+			false
+		],
+		[
+			'macOS Chromium with touch (maxTouchPoints=5)',
+			{
+				userAgent:
+					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+				maxTouchPoints: 5,
+				standalone: undefined
+			},
+			false
+		],
+		[
+			'macOS desktop Safari without touch',
+			{
+				userAgent:
+					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+				maxTouchPoints: 0,
+				standalone: undefined
+			},
+			false
+		],
+		[
+			'iOS Chrome (CriOS)',
+			{
+				userAgent:
+					'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 Safari/604.1',
+				maxTouchPoints: 5,
+				standalone: false
+			},
+			false
+		],
+		[
+			'iOS Firefox (FxiOS)',
+			{
+				userAgent:
+					'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/131.0 Mobile/15E148 Safari/604.1',
+				maxTouchPoints: 5,
+				standalone: false
+			},
+			false
+		],
+		[
+			'iOS Edge (EdgiOS)',
+			{
+				userAgent:
+					'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) EdgiOS/131.0.0.0 Mobile/15E148 Safari/604.1',
+				maxTouchPoints: 5,
+				standalone: false
+			},
+			false
+		],
+		[
+			'Android Chrome',
+			{
+				userAgent:
+					'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+				maxTouchPoints: 5,
+				standalone: undefined
+			},
+			false
+		]
+	])('isSafariIos identifies %s accurately', (_name, nav, expected) => {
+		expect(isSafariIos(nav)).toBe(expected);
 	});
 });

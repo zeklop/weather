@@ -6,7 +6,14 @@
 	import { getSettingsStore } from '$lib/stores/settings.svelte';
 	import { SECTIONS_METADATA } from '$lib/weather/sections';
 	import { t } from '$lib/i18n';
-	import { analyticsEnabled, alertPreferences, isPushSupported, pushClient } from '$lib/pwa/pushManager';
+	import {
+		analyticsEnabled,
+		alertPreferences,
+		isPushSupported,
+		isSafariIos,
+		isStandalone,
+		pushClient
+	} from '$lib/pwa/pushManager';
 
 	const INSTALL_HINT_KEY = 'weather:installHintSeen';
 
@@ -78,20 +85,6 @@
 
 	// §35: PWA install hint — Safari iOS, not standalone, once, plain card.
 	let showInstallHint = $state(false);
-
-	function isSafariIos(): boolean {
-		if (typeof navigator === 'undefined') return false;
-		const ua = navigator.userAgent;
-		if (!/Safari/.test(ua) || /CriOS|FxiOS/.test(ua)) return false;
-		// iPhone/iPad/iPod, plus iPadOS 13+ which reports a Macintosh desktop UA.
-		return /iPhone|iPad|iPod/.test(ua) || (navigator.maxTouchPoints > 0 && /Macintosh/.test(ua));
-	}
-
-	function isStandalone(): boolean {
-		if (typeof window === 'undefined') return false;
-		if (window.matchMedia('(display-mode: standalone)').matches) return true;
-		return (navigator as Navigator & { standalone?: boolean }).standalone === true;
-	}
 
 	onMount(() => {
 		mounted = true;

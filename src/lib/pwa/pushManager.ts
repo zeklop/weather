@@ -48,6 +48,25 @@ export function detectPlatform(): 'ios' | 'android' | 'desktop' {
 	return 'desktop';
 }
 
+export function isSafariIos(
+	nav?: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> & { standalone?: boolean }
+): boolean {
+	const target =
+		nav ??
+		(typeof navigator !== 'undefined'
+			? (navigator as Pick<Navigator, 'userAgent' | 'maxTouchPoints'> & { standalone?: boolean })
+			: undefined);
+	if (!target) return false;
+	const ua = target.userAgent || '';
+	if (!/Safari/.test(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|Chrome|Chromium|Edg\//.test(ua)) {
+		return false;
+	}
+	return (
+		/iPhone|iPad|iPod/.test(ua) ||
+		(target.standalone !== undefined && /Macintosh/.test(ua) && target.maxTouchPoints > 1)
+	);
+}
+
 export interface PushManagerConfig {
 	workerUrl?: string;
 	publicVapidKey?: string;

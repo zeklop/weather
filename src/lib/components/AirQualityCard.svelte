@@ -287,10 +287,16 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		background: var(--bg-card);
-		padding: 4px 10px;
-		border-radius: 12px;
-		border-left: 3px solid var(--aqi-color, var(--accent));
+		background: color-mix(in srgb, var(--aqi-color, var(--accent)) 12%, var(--bg-card));
+		border: 1px solid color-mix(in srgb, var(--aqi-color, var(--accent)) 30%, transparent);
+		padding: 4px 12px;
+		border-radius: 999px;
+	}
+
+	@media (prefers-contrast: more) {
+		.aqi-badge-top {
+			border-color: var(--aqi-color, var(--accent));
+		}
 	}
 
 	.aqi-num {

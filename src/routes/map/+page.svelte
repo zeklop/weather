@@ -6,7 +6,7 @@
 	import { t } from '$lib/i18n';
 	import { createBasemapStyle, updateRadarLayer, RADAR_LAYER_ID, RADAR_SOURCE_ID, OSM_TILES } from '$lib/map/weatherLayer';
 	import { fetchRainViewerData, formatFrameClock, formatRadarFrameTime } from '$lib/map/rainviewer';
-	import { forecastFrames, forecastInterval, hasRadarCoverage, type PrecipitationFrame } from '$lib/map/precipitation';
+	import { checkRadarCoverage, forecastFrames, forecastInterval, type PrecipitationFrame, type RadarCoverage } from '$lib/map/precipitation';
 	import { nextPlayFrameIndex, shouldConfirmFrameLoad } from '$lib/map/frameState';
 	import maplibreWorkerUrl from '$lib/map/maplibreWorker?worker&url';
 	import 'maplibre-gl/dist/maplibre-gl.css';
@@ -46,6 +46,8 @@
 		[5, '#00ca00'], [15, '#fdfd32'], [25, '#fd9700'], [50, '#fd0000']
 	] as const;
 	let forecast = $state(false);
+	let coverageState = $state<RadarCoverage>('unknown');
+	let autoZoomedForForecast = false;
 	const cityZoom = $derived(forecast ? 5 : 8);
 	const layerName = $derived(t(forecast ? 'map.precipForecast' : 'map.radar', lang));
 
@@ -317,6 +319,8 @@
 	function retry() {
 		if (initError || !ready) {
 			void initMap();
+		} else if (coverageState === 'unknown') {
+			void loadPrecipitationForCity(location.current);
 		} else if (frameTimedOut && activeFrame) {
 			frameTimedOut = false;
 			pendingTileUrl = '';
@@ -418,9 +422,10 @@
 		overlayError = false;
 		frameTimedOut = false;
 		try {
-			const covered = await hasRadarCoverage(city);
+			const coverage = await checkRadarCoverage(city);
 			if (destroyed || token !== cityToken) return;
-			const nextForecast = !covered;
+			coverageState = coverage;
+			const nextForecast = coverage !== 'covered';
 			if (nextForecast !== forecast) {
 				forecast = nextForecast;
 				hideOverlayLayer();
@@ -430,8 +435,16 @@
 				loadedTileUrl = '';
 				appliedTileUrl = '';
 				pendingTileUrl = '';
-				if (mapInstance && nextForecast) {
-					mapInstance.setZoom(cityZoom);
+				clearFrameTimer();
+				frameLoading = false;
+				if (mapInstance) {
+					if (nextForecast && coverage === 'uncovered') {
+						mapInstance.setZoom(cityZoom);
+						autoZoomedForForecast = true;
+					} else if (!nextForecast && autoZoomedForForecast) {
+						mapInstance.setZoom(cityZoom);
+						autoZoomedForForecast = false;
+					}
 				}
 			}
 			await loadFrames(token);
@@ -488,6 +501,8 @@
 		activeFrameIndex = 0;
 		displayedFrameIndex = 0;
 		lastCityId = city.id;
+		coverageState = 'unknown';
+		autoZoomedForForecast = forecast;
 		if (markerInstance) {
 			markerInstance.setLngLat([city.longitude, city.latitude]);
 		}
@@ -896,7 +911,18 @@
 					{#if frameLoading}
 						<small class="status-loading" role="status">{loadingStatusLabel}</small>
 					{:else if forecast}
-						<small>{t('map.grid', lang)}</small>
+						<span class="forecast-meta">
+							<small>{t('map.grid', lang)}</small>
+							{#if coverageState === 'unknown'}
+								<button
+									class="coverage-retry-btn"
+									type="button"
+									onclick={() => void loadPrecipitationForCity(location.current)}
+								>
+									{t('map.recheckRadar', lang)}
+								</button>
+							{/if}
+						</span>
 					{/if}
 				</div>
 			</div>
@@ -1202,6 +1228,31 @@
 		font-size: 11px;
 		color: var(--text-secondary);
 		margin-inline-end: 6px;
+	}
+
+	.forecast-meta {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
+
+	.coverage-retry-btn {
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface-control);
+		color: var(--accent-strong);
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 1.2;
+		padding: 4px 10px;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.coverage-retry-btn:hover {
+		background: var(--tint);
 	}
 
 	.status-badge {

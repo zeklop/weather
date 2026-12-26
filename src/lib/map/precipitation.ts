@@ -38,29 +38,35 @@ export function coverageTile({ latitude, longitude }: Location) {
 	};
 }
 
-export async function hasRadarCoverage(city: Location): Promise<boolean> {
-	if (!isRadarSupported(city)) return false;
+export type RadarCoverage = 'covered' | 'uncovered' | 'unknown';
+
+export async function checkRadarCoverage(city: Location): Promise<RadarCoverage> {
+	if (!isRadarSupported(city)) return 'uncovered';
 	const { url, x, y } = coverageTile(city);
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), 3500);
 	try {
 		const response = await fetch(url, { signal: controller.signal });
-		if (!response.ok) return false;
+		if (!response.ok) return 'unknown';
 		const bitmap = await createImageBitmap(await response.blob());
 		try {
 			const canvas = document.createElement('canvas');
 			canvas.width = canvas.height = 1;
 			const ctx = canvas.getContext('2d');
-			if (!ctx || bitmap.width !== 512 || bitmap.height !== 512) return false;
+			if (!ctx || bitmap.width !== 512 || bitmap.height !== 512) return 'unknown';
 			ctx.drawImage(bitmap, x, y, 1, 1, 0, 0, 1, 1);
 			// RainViewer's coverage mask is transparent where radar is available.
-			return ctx.getImageData(0, 0, 1, 1).data[3] === 0;
+			return ctx.getImageData(0, 0, 1, 1).data[3] === 0 ? 'covered' : 'uncovered';
 		} finally {
 			bitmap.close();
 		}
 	} catch {
-		return false;
+		return 'unknown';
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+export async function hasRadarCoverage(city: Location): Promise<boolean> {
+	return (await checkRadarCoverage(city)) === 'covered';
 }

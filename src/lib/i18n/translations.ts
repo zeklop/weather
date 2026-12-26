@@ -60,6 +60,7 @@ export interface Translations {
 		noPrecipitation2h: string;
 		hourlyForecast: string;
 		now: string;
+		precipChance: string;
 		precipProbability: string;
 		today: string;
 		tomorrow: string;
@@ -217,6 +218,7 @@ export interface Translations {
 		grid: string;
 		perHour: string;
 		radarUnavailable: string;
+		recheckRadar: string;
 		past: string;
 		now: string;
 		forecast: string;
@@ -383,6 +385,7 @@ export interface Translations {
 		forecastFor: string;
 		forecastForTomorrow: string;
 		resetNow: string;
+		resetNowShort: string;
 		srSelected: string;
 	};
 	airQualityDetails: {
@@ -479,6 +482,7 @@ export const translations: Record<Language, Translations> = {
 			noPrecipitation2h: 'No precipitation in the next 2 hours',
 			hourlyForecast: 'Hourly forecast',
 			now: 'Now',
+			precipChance: 'Precipitation chance: {prob}%',
 			precipProbability: 'precipitation probability',
 			today: 'Today',
 			tomorrow: 'Tomorrow',
@@ -636,6 +640,7 @@ export const translations: Record<Language, Translations> = {
 			grid: 'GDPS · 15 km',
 			perHour: 'mm/h',
 			radarUnavailable: 'Radar data currently unavailable',
+			recheckRadar: 'Check radar',
 			past: 'Past',
 			now: 'Now',
 			forecast: 'Forecast',
@@ -799,9 +804,10 @@ export const translations: Record<Language, Translations> = {
 			todayNewMoon: 'New moon today'
 		},
 		scrubber: {
-			forecastFor: 'Forecast for {time}',
-			forecastForTomorrow: 'Forecast for tomorrow, {time}',
+			forecastFor: 'Today, {time}',
+			forecastForTomorrow: 'Tomorrow, {time}',
 			resetNow: 'Back to now',
+			resetNowShort: 'Now',
 			srSelected: 'Selected forecast for {time}: {temp}, {condition}'
 		},
 		airQualityDetails: {
@@ -896,6 +902,7 @@ export const translations: Record<Language, Translations> = {
 			noPrecipitation2h: 'Без осадков в ближайшие 2 часа',
 			hourlyForecast: 'Прогноз по часам',
 			now: 'Сейчас',
+			precipChance: 'Вероятность осадков: {prob}%',
 			precipProbability: 'вероятность осадков',
 			today: 'Сегодня',
 			tomorrow: 'Завтра',
@@ -1053,6 +1060,7 @@ export const translations: Record<Language, Translations> = {
 			grid: 'GDPS · 15 км',
 			perHour: 'мм/ч',
 			radarUnavailable: 'Данные радара временно недоступны',
+			recheckRadar: 'Проверить радар',
 			past: 'Прошедшие',
 			now: 'Сейчас',
 			forecast: 'Прогноз',
@@ -1216,9 +1224,10 @@ export const translations: Record<Language, Translations> = {
 			todayNewMoon: 'Новолуние сегодня'
 		},
 		scrubber: {
-			forecastFor: 'Прогноз на {time}',
-			forecastForTomorrow: 'Прогноз на завтра, {time}',
+			forecastFor: 'Сегодня, {time}',
+			forecastForTomorrow: 'Завтра, {time}',
 			resetNow: 'К текущей погоде',
+			resetNowShort: 'Сейчас',
 			srSelected: 'Выбран прогноз на {time}: {temp}, {condition}'
 		},
 		airQualityDetails: {

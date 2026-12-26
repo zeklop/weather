@@ -384,9 +384,10 @@
 								<button
 									type="button"
 									class="scrubber-reset-btn"
+									aria-label={t('scrubber.resetNow', lang)}
 									onclick={() => (selectedHourTime = null)}
 								>
-									{t('scrubber.resetNow', lang)}
+									{t('scrubber.resetNowShort', lang)}
 								</button>
 							</div>
 						{/if}
@@ -398,11 +399,13 @@
 						</div>
 						<div class="hero-feels">{t('home.feelsLike', lang, { temp: formatTemp(activeApparent) })}</div>
 						<div class="hero-secondary">
-							<span>{activeWindDir != null ? t('home.wind', lang, { speed: formatWindSpeed(activeWindSpeed, lang), dir: formatWindDirection(activeWindDir, lang) }) : formatWindSpeed(activeWindSpeed, lang)}</span>
+							<span class="hero-secondary-item">{activeWindDir != null ? t('home.wind', lang, { speed: formatWindSpeed(activeWindSpeed, lang), dir: formatWindDirection(activeWindDir, lang) }) : formatWindSpeed(activeWindSpeed, lang)}</span>
 							{#if !activeHour}
-								<span>{t('home.humidityValue', lang, { humidity: `${payload.current.humidity}%` })}</span>
+								<span class="hero-secondary-sep" aria-hidden="true">·</span>
+								<span class="hero-secondary-item">{t('home.humidityValue', lang, { humidity: `${payload.current.humidity}%` })}</span>
 							{:else if activeHour.precipitationProbability != null}
-								<span>{t('home.precipProbability', lang)}: {activeHour.precipitationProbability}%</span>
+								<span class="hero-secondary-sep" aria-hidden="true">·</span>
+								<span class="hero-secondary-item">{t('home.precipChance', lang, { prob: activeHour.precipitationProbability })}</span>
 							{/if}
 						</div>
 					</div>
@@ -754,7 +757,7 @@
 		gap: var(--space-2);
 		background: #102e4c;
 		border-radius: var(--radius-control);
-		padding-inline: 12px;
+		padding-inline: 12px 6px;
 		margin-bottom: var(--space-3);
 		animation: fadeIn 0.2s ease;
 	}
@@ -762,23 +765,27 @@
 	.scrubber-label {
 		font-size: 13px;
 		font-weight: 600;
+		line-height: 1.25;
 	}
 
 	.scrubber-reset-btn {
+		flex-shrink: 0;
 		min-height: 44px;
-		background: none;
+		background: rgba(255, 255, 255, 0.14);
 		border: none;
 		color: inherit;
 		font-size: 13px;
 		font-weight: 700;
 		cursor: pointer;
-		padding: 2px 6px;
-		border-radius: 6px;
+		padding: 0 12px;
+		margin-block: 4px;
+		border-radius: 12px;
+		white-space: nowrap;
 		transition: background 0.15s ease;
 	}
 
 	.scrubber-reset-btn:hover {
-		background: rgba(59, 130, 246, 0.15);
+		background: rgba(255, 255, 255, 0.24);
 	}
 
 	@keyframes fadeIn {
@@ -813,10 +820,26 @@
 	.hero-secondary {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px 14px;
+		align-items: baseline;
+		gap: 4px 8px;
 		font-size: .84rem;
 		font-weight: 500;
 		margin-top: 24px;
+	}
+	.hero-secondary-item {
+		white-space: nowrap;
+	}
+	.hero-secondary-sep {
+		opacity: 0.75;
+	}
+	@media (max-width: 360px) {
+		.hero-secondary {
+			flex-direction: column;
+			gap: 2px;
+		}
+		.hero-secondary-sep {
+			display: none;
+		}
 	}
 	h2 {
 		font-size: 1.0625rem;
