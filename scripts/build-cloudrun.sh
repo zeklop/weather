@@ -9,5 +9,5 @@ PUBLIC_VAPID_KEY=BF3yPCN7QaK2_vhIVyGna10aU0jfHBCFwkufLxsA5FGzzdMOImAs97Hz3QzTFzY
 npm run build
 rm -rf dist-cloudrun && mkdir -p dist-cloudrun
 cp -R build dist-cloudrun/site
-cp deploy/cloudrun/server.mjs deploy/cloudrun/package.json dist-cloudrun/
+cp deploy/cloudrun/server.mjs deploy/cloudrun/package.json deploy/cloudrun/.gcloudignore dist-cloudrun/
 echo "Bundle ready: dist-cloudrun/ (start: node server.mjs, PORT=8080)"

@@ -112,7 +112,7 @@ npm run build
 
 ### 1. Публичные деплои (GitHub Pages и Cloudflare Pages)
 
-Градус доступен по трём адресам: **`https://gradus.website/`** (корень домена, Cloudflare Pages), **`https://zeklop.github.io/weather/`** (подпуть `/weather/`, GitHub Pages) и **`https://gradus.cloud.run/`** (корень домена, Google Cloud Run через Antigravity Apps; открывается из РФ, где первые два заблокированы). Деплой на Cloud Run ручной: см. `deploy/cloudrun/PROMPT.md` (сборка — `scripts/build-cloudrun.sh`).
+Градус доступен по трём адресам: **`https://gradus.website/`** (корень домена, Cloudflare Pages), **`https://zeklop.github.io/weather/`** (подпуть `/weather/`, GitHub Pages) и **`https://gradus.cloud.run/`** (корень домена, Google Cloud Run через Antigravity Apps; открывается из РФ, где первые два заблокированы). Деплой на Cloud Run ручной: см. `deploy/cloudrun/PROMPT.md` (сборка — `scripts/build-cloudrun.sh`). Чтобы выкатить обновление: запушьте в `main` и отправьте тот же промпт в проекте Remote Agents, он обновит сервис на прежнем адресе. Новый origin добавьте в `APP_ORIGIN` и выполните `npx wrangler deploy` в `serverless/`.
 
 При пуше в `main` (или ручном запуске `workflow_dispatch`) workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) обновляет оба деплоя:
 

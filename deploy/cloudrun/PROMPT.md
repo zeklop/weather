@@ -9,7 +9,7 @@ Requires a personal Google AI Pro/Ultra account. No billing: Starter Tier (prebu
 4. Send the prompt below.
 
 ## Redeploy
-Send the same prompt again; it updates the existing service (same URL).
+Push changes to `main` first (the agent clones from GitHub), then send the same prompt again; it updates the existing service (same URL). The bundle includes `.gcloudignore` so the upload ignores the repo `.gitignore`.
 
 ## Prompt
 ```

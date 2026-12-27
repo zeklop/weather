@@ -112,7 +112,7 @@ npm run build
 
 ### 1. Live Deployments (GitHub Pages & Cloudflare Pages)
 
-Live applications: **`https://gradus.website/`** (root path, Cloudflare Pages), **`https://zeklop.github.io/weather/`** (`/weather` subpath, GitHub Pages) and **`https://gradus.cloud.run/`** (root path, Google Cloud Run via Antigravity Apps; reachable from Russia where the first two are blocked). The Cloud Run deploy is manual: see `deploy/cloudrun/PROMPT.md` (build with `scripts/build-cloudrun.sh`).
+Live applications: **`https://gradus.website/`** (root path, Cloudflare Pages), **`https://zeklop.github.io/weather/`** (`/weather` subpath, GitHub Pages) and **`https://gradus.cloud.run/`** (root path, Google Cloud Run via Antigravity Apps; reachable from Russia where the first two are blocked). The Cloud Run deploy is manual: see `deploy/cloudrun/PROMPT.md` (build with `scripts/build-cloudrun.sh`). To redeploy after app changes: push to `main`, then send the same prompt again in the Remote Agents project; it updates the existing service at the same URL. Add any new origin to `APP_ORIGIN` and run `npx wrangler deploy` in `serverless/`.
 
 Both deployments are updated automatically on every push to `main` by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (or manually via `workflow_dispatch`):
 
