@@ -12,7 +12,7 @@
 
 ---
 
-**[Открыть приложение → https://gradus.website/](https://gradus.website/)** &nbsp;|&nbsp; [Зеркало на GitHub Pages → https://zeklop.github.io/weather/](https://zeklop.github.io/weather/)
+**[Открыть приложение → https://gradus.website/](https://gradus.website/)** &nbsp;|&nbsp; [Зеркало на GitHub Pages → https://zeklop.github.io/weather/](https://zeklop.github.io/weather/) &nbsp;|&nbsp; [Зеркало на Google Cloud Run → https://gradus.cloud.run/](https://gradus.cloud.run/)
 
 Градус показывает погоду сейчас, почасовой прогноз и прогноз до 16 дней. Сохранённые прогнозы доступны без сети. Приложение использует SvelteKit 2, Svelte 5 и Open-Meteo.
 
@@ -112,7 +112,7 @@ npm run build
 
 ### 1. Публичные деплои (GitHub Pages и Cloudflare Pages)
 
-Градус доступен по двум адресам: **`https://gradus.website/`** (корень домена, Cloudflare Pages) и **`https://zeklop.github.io/weather/`** (подпуть `/weather/`, GitHub Pages).
+Градус доступен по трём адресам: **`https://gradus.website/`** (корень домена, Cloudflare Pages), **`https://zeklop.github.io/weather/`** (подпуть `/weather/`, GitHub Pages) и **`https://gradus.cloud.run/`** (корень домена, Google Cloud Run через Antigravity Apps; открывается из РФ, где первые два заблокированы). Деплой на Cloud Run ручной: см. `deploy/cloudrun/PROMPT.md` (сборка — `scripts/build-cloudrun.sh`).
 
 При пуше в `main` (или ручном запуске `workflow_dispatch`) workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) обновляет оба деплоя:
 
@@ -165,7 +165,7 @@ npx wrangler secret put ADMIN_TOKEN   # защищает дашборд /stats/
 npx wrangler deploy
 ```
 
-Также укажите в `wrangler.toml` разрешённые origin фронтенда в `APP_ORIGIN` (например, `https://gradus.website,https://<user>.github.io`), чтобы CORS пропускал только ваши деплои, и согласуйте `APP_BASE_PATH` с базовым путём по умолчанию (каждая подписка также сохраняет собственный `base_path`).
+Также укажите в `wrangler.toml` разрешённые origin фронтенда в `APP_ORIGIN` (например, `https://gradus.website,https://<user>.github.io,https://gradus.cloud.run`), чтобы CORS пропускал только ваши деплои, и согласуйте `APP_BASE_PATH` с базовым путём по умолчанию (каждая подписка также сохраняет собственный `base_path`).
 
 Соберите фронтенд с переменными `PUBLIC_PUSH_WORKER_URL` и `PUBLIC_VAPID_KEY`. Без них прогнозы и локальные уведомления работают, фоновые уведомления и статистика недоступны.
 

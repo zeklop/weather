@@ -12,7 +12,7 @@
 
 ---
 
-**[Try it live → https://gradus.website](https://gradus.website/)** &nbsp;|&nbsp; [GitHub Pages mirror → https://zeklop.github.io/weather/](https://zeklop.github.io/weather/)
+**[Try it live → https://gradus.website](https://gradus.website/)** &nbsp;|&nbsp; [GitHub Pages mirror → https://zeklop.github.io/weather/](https://zeklop.github.io/weather/) &nbsp;|&nbsp; [Google Cloud Run mirror → https://gradus.cloud.run/](https://gradus.cloud.run/)
 
 Gradus shows the weather now, an hourly forecast and an outlook up to 16 days. Saved forecasts stay available offline. The app uses SvelteKit 2, Svelte 5 and Open-Meteo.
 
@@ -112,7 +112,7 @@ npm run build
 
 ### 1. Live Deployments (GitHub Pages & Cloudflare Pages)
 
-Live applications: **`https://gradus.website/`** (root path, Cloudflare Pages) and **`https://zeklop.github.io/weather/`** (`/weather` subpath, GitHub Pages).
+Live applications: **`https://gradus.website/`** (root path, Cloudflare Pages), **`https://zeklop.github.io/weather/`** (`/weather` subpath, GitHub Pages) and **`https://gradus.cloud.run/`** (root path, Google Cloud Run via Antigravity Apps; reachable from Russia where the first two are blocked). The Cloud Run deploy is manual: see `deploy/cloudrun/PROMPT.md` (build with `scripts/build-cloudrun.sh`).
 
 Both deployments are updated automatically on every push to `main` by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (or manually via `workflow_dispatch`):
 
@@ -164,7 +164,7 @@ npx wrangler secret put ADMIN_TOKEN   # protects the /stats/ dashboard
 npx wrangler deploy
 ```
 
-Also set `APP_ORIGIN` in `wrangler.toml` to the allowed frontend origins (e.g. `https://gradus.website,https://<user>.github.io`) so CORS only allows your deployments, and keep `APP_BASE_PATH` aligned with the default deployment path (subscriptions also store each client's `base_path`).
+Also set `APP_ORIGIN` in `wrangler.toml` to the allowed frontend origins (e.g. `https://gradus.website,https://<user>.github.io,https://gradus.cloud.run`) so CORS only allows your deployments, and keep `APP_BASE_PATH` aligned with the default deployment path (subscriptions also store each client's `base_path`).
 
 Then build the frontend with `PUBLIC_PUSH_WORKER_URL` and `PUBLIC_VAPID_KEY` environment variables. If these variables are omitted, the application runs in 100% static zero-backend mode with graceful fallback.
 
